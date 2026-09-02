@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Variants - <%= product.name %></title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body { margin-left: 210px; background: #f8f9fa; }
+    .size-badge { background:#333; color:#fff; border-radius:6px; padding:2px 8px; font-size:.8rem; margin:2px; display:inline-block; }
+    .preview-item { position: relative; display: inline-block; margin: 5px; }
+    .preview-item img { width: 80px; height: 80px; object-fit: cover; border-radius: 6px; border: 2px solid #dee2e6; }
+    .preview-item .remove-btn { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; border-radius: 50%; background: #dc3545; border: none; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .preview-item .remove-btn:hover { background: #c82333; }
+  </style>
+</head>
+<body>
+
+<%- include('../partials/sidebar') %>
+
+<div class="p-4">
+
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <a href="/admin/products" class="btn btn-outline-secondary btn-sm me-2">
+        <i class="fas fa-arrow-left"></i> Back
+      </a>
+      <h4 class="d-inline mb-0">Variants — <%= product.name %></h4>
+    </div>
+    <button class="btn btn-primary" id="openAddBtn">
+      <i class="fas fa-plus me-1"></i>Add Variant
+    </button>
+  </div>
+
+  <!-- Search + Sort bar -->
+  <form method="GET" action="/admin/products/<%= product._id %>/variants" class="d-flex gap-2 mb-4 flex-wrap">
+    <input
+      type="text" name="search" class="form-control" style="max-width:280px;"
+      placeholder="Search Color" value="<%= search %>" autocomplete="off">
+    <button type="submit" class="btn btn-success">Search</button>
+    <% if (search) { %>
+      <a href="/admin/products/<%= product._id %>/variants" class="btn btn-secondary">Clear</a>
+    <% } %>
+    <select name="sort" class="form-select ms-auto" style="max-width:180px;"
+      onchange="this.form.submit()">
+      <option value="">Sort By</option>
+      <option value="colorAsc"  <%= sort==='colorAsc'  ?'selected':'' %>>Color A-Z</option>
+      <option value="colorDesc" <%= sort==='colorDesc' ?'selected':'' %>>Color Z-A</option>
+      <option value="priceAsc"  <%= sort==='priceAsc'  ?'selected':'' %>>Price Low-High</option>
+      <option value="priceDesc" <%= sort==='priceDesc' ?'selected':'' %>>Price High-Low</option>
+    </select>
+  </form>
+
+  <!-- Variants Table -->
+  <div class="table-responsive">
+    <table class="table table-bordered align-middle bg-white shadow-sm">
+      <thead class="table-dark">
+        <tr>
+          <th>Color</th>
+          <th>Images</th>
+          <th>Sale Price</th>
+          <th>Regular Price</th>
+          <th>Sizes &amp; Stock</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="variantTableBody">
+        <% if (!variants || variants.length === 0) { %>
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              <% if (search) { %>
+                No variants found for "<%= search %>"
+              <% } else { %>
+                No variants yet. Click "Add Variant" to create one.
+              <% } %>
+            </td>
+          </tr>
+        <% } else { %>
+          <% variants.forEach(function(v, vi) { %>
+            <tr id="vrow-<%= v._id %>">
+              <td><strong><%= v.color %></strong></td>
+              <td>
+                <% if (v.images && v.images.length > 0) { %>
+                  <img src="<%= v.images[0] %>" alt="<%= v.color %>" class="img-thumbnail" style="max-width: 60px; height: auto;">
+                  <% if (v.images.length > 1) { %>
+                    <small class="text-muted d-block">+<%= v.images.length - 1 %> more</small>
+                  <% } %>
+                <% } else { %>
+                  <span class="text-muted small">No images</span>
+                <% } %>
+              </td>
+              <td>₹<%= v.salePrice %></td>
+              <td>₹<%= v.regularPrice %></td>
+              <td>
+                <% if (v.sizes && v.sizes.length > 0) { %>
+                  <% v.sizes.forEach(function(s) { %>
+                    <span class="size-badge"><%= s.size %>(<%= s.stock %>)</span>
+                  <% }) %>
+                <% } else { %>
+                  <span class="text-muted small">No sizes</span>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge <%= v.isActive ? 'bg-success' : 'bg-danger' %>" id="vbadge-<%= v._id %>">
+                  <%= v.isActive ? 'Active' : 'Inactive' %>
+                </span>
+              </td>
+              <td>
+                <div class="d-flex gap-1">
+                  <button class="btn btn-warning btn-sm edit-variant-btn"
+                    data-id="<%= v._id %>"
+                    data-color="<%= v.color %>"
+                    data-saleprice="<%= v.salePrice %>"
+                    data-regularprice="<%= v.regularPrice %>"
+                    data-sizes='<%- JSON.stringify(v.sizes || []) %>'
+                    data-images='<%- JSON.stringify(v.images || []) %>'
+                    data-active="<%= v.isActive %>">Edit</button>
+                  <button class="btn btn-sm <%= v.isActive ? 'btn-danger' : 'btn-success' %>"
+                    id="vtoggle-<%= v._id %>"
+                    data-id="<%= v._id %>"
+                    onclick="toggleVariant(this)">
+                    <%= v.isActive ? 'Deactivate' : 'Activate' %>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  <% if (totalPages > 1) { %>
+  <nav class="d-flex justify-content-start mt-3">
+    <ul class="pagination">
+      <% for (var p = 1; p <= totalPages; p++) { %>
+        <li class="page-item <%= page===p?'active':'' %>">
+          <a class="page-link" href="?page=<%= p %>&search=<%= encodeURIComponent(search) %>&sort=<%= sort %>">
+            <%= p %>
+          </a>
+        </li>
+      <% } %>
+      <% if (page < totalPages) { %>
+        <li class="page-item">
+          <a class="page-link" href="?page=<%= page+1 %>&search=<%= encodeURIComponent(search) %>&sort=<%= sort %>">
+            Next
+          </a>
+        </li>
+      <% } %>
+    </ul>
+  </nav>
+  <% } %>
+
+</div>
+
+<!-- ADD VARIANT MODAL -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Add Variant</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <!-- Visibility -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Visibility *</label>
+            <select id="addVisibility" class="form-select">
+              <option value="true" selected>Active (Visible)</option>
+              <option value="false">Inactive (Hidden)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Color and Prices -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Color *</label>
+            <input type="text" id="addColor" class="form-control" placeholder="e.g. Brown">
+            <div id="addColorError" class="text-danger small mt-1"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Sale Price (₹) *</label>
+            <input type="number" id="addSalePrice" class="form-control" min="0">
+            <div id="addSalePriceError" class="text-danger small mt-1"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Regular Price (₹) *</label>
+            <input type="number" id="addRegularPrice" class="form-control" min="0">
+            <div id="addRegularPriceError" class="text-danger small mt-1"></div>
+          </div>
+        </div>
+
+        <!-- Image Upload -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Variant Images <span class="text-danger">*</span>
+            <small class="text-muted">(Minimum 3 required)</small>
+          </label>
+          <input type="file" id="addImageInput" class="form-control" accept="image/*" multiple>
+          <small class="text-muted d-block mt-1">Upload images specific to this color variant (JPG, PNG, WebP - max 5MB each)</small>
+          <div id="addImagePreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+          <div id="addImageCount" class="text-muted small mt-1"></div>
+          <div id="addImageError" class="text-danger small mt-1"></div>
+        </div>
+
+        <!-- Sizes & Stock -->
+        <label class="form-label fw-semibold">Sizes &amp; Stock</label>
+        <div id="addSizeRows">
+          <div class="d-flex gap-2 mb-2 size-row">
+            <input type="text" class="form-control form-control-sm" style="max-width:100px;" placeholder="Size">
+            <input type="number" class="form-control form-control-sm" style="max-width:100px;" placeholder="Stock" min="0">
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="removeSizeRow(this)">
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-dark mt-1" onclick="addSizeRow('addSizeRows')">
+          <i class="fas fa-plus me-1"></i>Add Size
+        </button>
+        <div id="addSizeError" class="text-danger small mt-2"></div>
+        <div id="addError" class="text-danger small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" id="addBtn">Add Variant</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT VARIANT MODAL -->
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Edit Variant</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editVariantId">
+        
+        <!-- Visibility -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Visibility *</label>
+            <select id="editVisibility" class="form-select">
+              <option value="true">Active (Visible)</option>
+              <option value="false">Inactive (Hidden)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Color and Prices -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Color *</label>
+            <input type="text" id="editColor" class="form-control">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Sale Price (₹) *</label>
+            <input type="number" id="editSalePrice" class="form-control" min="0">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Regular Price (₹) *</label>
+            <input type="number" id="editRegularPrice" class="form-control" min="0">
+          </div>
+        </div>
+
+        <!-- Current Images Display -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Current Images <span class="text-danger">*</span>
+            <small class="text-muted">(Minimum 3 required total)</small>
+          </label>
+          <div id="editCurrentImages" class="d-flex flex-wrap gap-2 mb-2"></div>
+          <div id="editCurrentImageCount" class="text-muted small"></div>
+        </div>
+
+        <!-- Upload New Images -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Upload New Images</label>
+          <input type="file" id="editImageInput" class="form-control" accept="image/*" multiple>
+          <small class="text-muted">Add more images or leave empty to keep existing only</small>
+          <div id="editImagePreview" class="d-flex flex-wrap gap-2 mt-2"></div>
+          <div id="editNewImageCount" class="text-muted small mt-1"></div>
+          <div id="editImageError" class="text-danger small mt-1"></div>
+        </div>
+
+        <!-- Sizes & Stock -->
+        <label class="form-label fw-semibold">Sizes &amp; Stock</label>
+        <div id="editSizeRows"></div>
+        <button type="button" class="btn btn-sm btn-outline-dark mt-1" onclick="addSizeRow('editSizeRows')">
+          <i class="fas fa-plus me-1"></i>Add Size
+        </button>
+        <div id="editError" class="text-danger small mt-2"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary" id="editBtn">Save Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cropper Modal -->
+<div class="modal fade" id="cropModal" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Crop Image</h5>
+      </div>
+      <div class="modal-body text-center">
+        <img id="cropperImg" src="" style="max-width:100%; max-height:400px;">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="skipCropBtn">Skip Crop</button>
+        <button class="btn btn-dark" id="applyCropBtn">Crop & Use</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+<script>
+  var productId = '<%= product._id %>';
+  var addModal  = new bootstrap.Modal(document.getElementById('addModal'));
+  var editModal = new bootstrap.Modal(document.getElementById('editModal'));
+  var cropModal = new bootstrap.Modal(document.getElementById('cropModal'));
+
+  // Store selected files for add and edit modals
+  var addCroppedFiles = [];   // Cropped blobs ready for upload
+  var editCroppedFiles = [];  // Cropped blobs for edit modal
+  var cropper = null;
+  var pendingFiles = [];
+  var pendingIndex = 0;
+  var currentOriginalFile = null;
+  var currentModalMode = ''; // 'add' or 'edit'
+  
+  // For edit modal: track removed existing images
+  var editRemovedExisting = [];
+  var editExistingImages = [];
+
+  // ── Image Selection Handlers ──────────────────────────────────────────────
+  document.getElementById('addImageInput').addEventListener('change', function() {
+    var files = Array.from(this.files);
+    if (!files.length) return;
+    pendingFiles = files;
+    pendingIndex = 0;
+    currentModalMode = 'add';
+    processNextFile();
+    this.value = '';
+  });
+
+  document.getElementById('editImageInput').addEventListener('change', function() {
+    var files = Array.from(this.files);
+    if (!files.length) return;
+    pendingFiles = files;
+    pendingIndex = 0;
+    currentModalMode = 'edit';
+    processNextFile();
+    this.value = '';
+  });
+
+  // ── Process files one by one for cropping ─────────────────────────────────
+  function processNextFile() {
+    if (pendingIndex >= pendingFiles.length) {
+      updateImageCounts();
+      return;
+    }
+    var file = pendingFiles[pendingIndex];
+    currentOriginalFile = file;
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      document.getElementById('cropperImg').src = e.target.result;
+      if (cropper) { cropper.destroy(); cropper = null; }
+      cropModal.show();
+      setTimeout(function() {
+        cropper = new Cropper(document.getElementById('cropperImg'), {
+          aspectRatio: 1,
+          viewMode: 1,
+          autoCropArea: 0.9
+        });
+      }, 300);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // Apply crop
+  document.getElementById('applyCropBtn').addEventListener('click', function() {
+    if (!cropper) return;
+    cropper.getCroppedCanvas({ width: 800, height: 800 }).toBlob(function(blob) {
+      addCroppedImageToPreview(blob);
+      cropModal.hide();
+      if (cropper) { cropper.destroy(); cropper = null; }
+      pendingIndex++;
+      processNextFile();
+    }, 'image/jpeg', 0.9);
+  });
+
+  // Skip crop — use original
+  document.getElementById('skipCropBtn').addEventListener('click', function() {
+    addCroppedImageToPreview(currentOriginalFile);
+    cropModal.hide();
+    if (cropper) { cropper.destroy(); cropper = null; }
+    pendingIndex++;
+    processNextFile();
+  });
+
+  function addCroppedImageToPreview(blob) {
+    var url = URL.createObjectURL(blob);
+    var idx, container;
+    
+    if (currentModalMode === 'add') {
+      idx = addCroppedFiles.length;
+      addCroppedFiles.push(blob);
+      container = document.getElementById('addImagePreview');
+    } else {
+      idx = editCroppedFiles.length;
+      editCroppedFiles.push(blob);
+      container = document.getElementById('editImagePreview');
+    }
+
+    var div = document.createElement('div');
+    div.className = 'preview-item';
+    div.id = currentModalMode + '-new-' + idx;
+    div.innerHTML =
+      '<img src="' + url + '">' +
+      '<button type="button" class="remove-btn" onclick="removeNewImage(\'' + currentModalMode + '\', ' + idx + ')">' +
+        '<i class="fas fa-times"></i>' +
+      '</button>';
+    container.appendChild(div);
+    updateImageCounts();
+  }
+
+  function removeNewImage(mode, idx) {
+    if (mode === 'add') {
+      addCroppedFiles[idx] = null;
+      var el = document.getElementById('add-new-' + idx);
+      if (el) el.remove();
+    } else {
+      editCroppedFiles[idx] = null;
+      var el = document.getElementById('edit-new-' + idx);
+      if (el) el.remove();
+    }
+    updateImageCounts();
+  }
+
+  function removeExistingImage(idx) {
+    editRemovedExisting.push(idx);
+    var el = document.getElementById('edit-existing-' + idx);
+    if (el) el.remove();
+    updateImageCounts();
+  }
+
+  function updateImageCounts() {
+    // For Add Modal
+    var addNewCount = addCroppedFiles.filter(function(f) { return f !== null; }).length;
+    var addCountEl = document.getElementById('addImageCount');
+    var addErrorEl = document.getElementById('addImageError');
+    
+    addCountEl.textContent = addNewCount + ' image(s) selected';
+    if (addNewCount < 3) {
+      addErrorEl.textContent = 'Please add at least ' + (3 - addNewCount) + ' more image(s)';
+    } else {
+      addErrorEl.textContent = '';
+    }
+
+    // For Edit Modal
+    var editExistingCount = document.querySelectorAll('#editCurrentImages .preview-item').length;
+    var editNewCount = editCroppedFiles.filter(function(f) { return f !== null; }).length;
+    var editTotal = editExistingCount + editNewCount;
+    
+    var editCurrentCountEl = document.getElementById('editCurrentImageCount');
+    var editNewCountEl = document.getElementById('editNewImageCount');
+    var editErrorEl = document.getElementById('editImageError');
+    
+    if (editCurrentCountEl) {
+      editCurrentCountEl.textContent = editExistingCount + ' existing image(s)';
+    }
+    if (editNewCountEl && editNewCount > 0) {
+      editNewCountEl.textContent = editNewCount + ' new image(s) added';
+    } else if (editNewCountEl) {
+      editNewCountEl.textContent = '';
+    }
+    
+    if (editErrorEl) {
+      if (editTotal < 3) {
+        editErrorEl.textContent = 'Need at least ' + (3 - editTotal) + ' more image(s) (total must be 3+)';
+      } else {
+        editErrorEl.textContent = '';
+      }
+    }
+  }
+
+  // ── Real-time Validation for Add Variant Form ────────────────────────────
+  document.getElementById('addColor').addEventListener('input', function() {
+    const value = this.value.trim();
+    const errEl = document.getElementById('addColorError');
+    
+    this.classList.remove('is-invalid', 'is-valid');
+    errEl.textContent = '';
+    
+    if (!value) {
+      errEl.textContent = 'Color is required';
+      this.classList.add('is-invalid');
+    } else if (value.length < 2) {
+      errEl.textContent = 'Color must be at least 2 characters';
+      this.classList.add('is-invalid');
+    } else if (value.length > 30) {
+      errEl.textContent = 'Color must not exceed 30 characters';
+      this.classList.add('is-invalid');
+    } else if (!/^[a-zA-Z\s\-]+$/.test(value)) {
+      errEl.textContent = 'Color can only contain letters, spaces, and hyphens';
+      this.classList.add('is-invalid');
+    } else {
+      this.classList.add('is-valid');
+    }
+  });
+
+  document.getElementById('addSalePrice').addEventListener('input', function() {
+    const value = parseFloat(this.value);
+    const regularPrice = parseFloat(document.getElementById('addRegularPrice').value);
+    const errEl = document.getElementById('addSalePriceError');
+    
+    this.classList.remove('is-invalid', 'is-valid');
+    errEl.textContent = '';
+    
+    if (!this.value) {
+      errEl.textContent = 'Sale price is required';
+      this.classList.add('is-invalid');
+    } else if (value < 0) {
+      errEl.textContent = 'Sale price must be positive';
+      this.classList.add('is-invalid');
+    } else if (value > 1000000) {
+      errEl.textContent = 'Sale price seems too high';
+      this.classList.add('is-invalid');
+    } else if (regularPrice && value > regularPrice) {
+      errEl.textContent = 'Sale price should not exceed regular price';
+      this.classList.add('is-invalid');
+    } else {
+      this.classList.add('is-valid');
+    }
+  });
+
+  document.getElementById('addRegularPrice').addEventListener('input', function() {
+    const value = parseFloat(this.value);
+    const salePrice = parseFloat(document.getElementById('addSalePrice').value);
+    const errEl = document.getElementById('addRegularPriceError');
+    
+    this.classList.remove('is-invalid', 'is-valid');
+    errEl.textContent = '';
+    
+    if (!this.value) {
+      errEl.textContent = 'Regular price is required';
+      this.classList.add('is-invalid');
+    } else if (value < 0) {
+      errEl.textContent = 'Regular price must be positive';
+      this.classList.add('is-invalid');
+    } else if (value > 1000000) {
+      errEl.textContent = 'Regular price seems too high';
+      this.classList.add('is-invalid');
+    } else if (salePrice && value < salePrice) {
+      errEl.textContent = 'Regular price should be greater than or equal to sale price';
+      this.classList.add('is-invalid');
+    } else {
+      this.classList.add('is-valid');
+    }
+    
+    // Also revalidate sale price
+    if (salePrice) {
+      document.getElementById('addSalePrice').dispatchEvent(new Event('input'));
+    }
+  });
+
+  // ── Size row helpers ──────────────────────────────────────────────────────
+  function addSizeRow(containerId, size, stock) {
+    var container = document.getElementById(containerId);
+    var div = document.createElement('div');
+    div.className = 'd-flex gap-2 mb-2 size-row';
+    div.innerHTML =
+      '<input type="text" class="form-control form-control-sm" style="max-width:100px;" placeholder="Size" value="' + (size || '') + '">' +
+      '<input type="number" class="form-control form-control-sm" style="max-width:100px;" placeholder="Stock" min="0" value="' + (stock !== undefined ? stock : '') + '">' +
+      '<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeSizeRow(this)"><i class="fas fa-times"></i></button>';
+    container.appendChild(div);
+  }
+
+  function removeSizeRow(btn) {
+    btn.closest('.size-row').remove();
+  }
+
+  function collectSizes(containerId) {
+    var rows   = document.getElementById(containerId).querySelectorAll('.size-row');
+    var sizes  = [];
+    var sizeNames = [];
+    var hasDuplicate = false;
+    var duplicateSize = '';
+    
+    rows.forEach(function(row) {
+      var inputs = row.querySelectorAll('input');
+      var size   = inputs[0].value.trim().toUpperCase(); // Convert to uppercase for case-insensitive comparison
+      var stock  = parseInt(inputs[1].value) || 0;
+      
+      if (size) {
+        // Check for duplicate
+        if (sizeNames.includes(size)) {
+          hasDuplicate = true;
+          duplicateSize = size;
+          inputs[0].classList.add('is-invalid');
+        } else {
+          inputs[0].classList.remove('is-invalid');
+          sizeNames.push(size);
+        }
+        sizes.push({ size: size, stock: stock });
+      }
+    });
+    
+    return { 
+      sizes: sizes, 
+      hasDuplicate: hasDuplicate, 
+      duplicateSize: duplicateSize 
+    };
+  }
+
+  // ── Open Add Modal ────────────────────────────────────────────────────────
+  document.getElementById('openAddBtn').addEventListener('click', function() {
+    document.getElementById('addColor').value      = '';
+    document.getElementById('addSalePrice').value  = '';
+    document.getElementById('addRegularPrice').value = '';
+    document.getElementById('addVisibility').value = 'true';
+    document.getElementById('addImageInput').value = '';
+    document.getElementById('addImagePreview').innerHTML = '';
+    document.getElementById('addError').textContent = '';
+    document.getElementById('addImageError').textContent = '';
+    document.getElementById('addImageCount').textContent = '';
+    document.getElementById('addColorError').textContent = '';
+    document.getElementById('addSalePriceError').textContent = '';
+    document.getElementById('addRegularPriceError').textContent = '';
+    document.getElementById('addSizeError').textContent = '';
+    
+    // Clear validation classes
+    document.getElementById('addColor').classList.remove('is-invalid', 'is-valid');
+    document.getElementById('addSalePrice').classList.remove('is-invalid', 'is-valid');
+    document.getElementById('addRegularPrice').classList.remove('is-invalid', 'is-valid');
+    
+    addCroppedFiles = [];
+    
+    document.getElementById('addSizeRows').innerHTML =
+      '<div class="d-flex gap-2 mb-2 size-row">' +
+      '<input type="text" class="form-control form-control-sm" style="max-width:100px;" placeholder="Size">' +
+      '<input type="number" class="form-control form-control-sm" style="max-width:100px;" placeholder="Stock" min="0">' +
+      '<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeSizeRow(this)"><i class="fas fa-times"></i></button>' +
+      '</div>';
+    addModal.show();
+  });
+
+  // ── Open Edit Modal ───────────────────────────────────────────────────────
+  function openEditModal(btn) {
+    try {
+      document.getElementById('editVariantId').value   = btn.dataset.id || '';
+      document.getElementById('editColor').value        = btn.dataset.color || '';
+      document.getElementById('editSalePrice').value    = btn.dataset.saleprice || '';
+      document.getElementById('editRegularPrice').value = btn.dataset.regularprice || '';
+      document.getElementById('editVisibility').value   = btn.dataset.active || 'true';
+      document.getElementById('editImageInput').value   = '';
+      document.getElementById('editImagePreview').innerHTML = '';
+      document.getElementById('editError').textContent  = '';
+      document.getElementById('editImageError').textContent = '';
+      document.getElementById('editCurrentImageCount').textContent = '';
+      document.getElementById('editNewImageCount').textContent = '';
+      
+      editCroppedFiles = [];
+      editRemovedExisting = [];
+    
+      // Display current images with delete option
+      var currentImagesContainer = document.getElementById('editCurrentImages');
+      currentImagesContainer.innerHTML = '';
+      editExistingImages = JSON.parse(btn.dataset.images || '[]');
+      
+      if (editExistingImages.length > 0) {
+        editExistingImages.forEach(function(imgUrl, idx) {
+          var div = document.createElement('div');
+          div.className = 'preview-item';
+          div.id = 'edit-existing-' + idx;
+          div.innerHTML = 
+            '<img src="' + imgUrl + '">' +
+            '<button type="button" class="remove-btn" onclick="removeExistingImage(' + idx + ')">' +
+              '<i class="fas fa-times"></i>' +
+            '</button>';
+          currentImagesContainer.appendChild(div);
+        });
+      } else {
+        currentImagesContainer.innerHTML = '<span class="text-muted small">No images yet</span>';
+      }
+
+      // Sizes
+      var sizesContainer = document.getElementById('editSizeRows');
+      sizesContainer.innerHTML = '';
+      var sizes = JSON.parse(btn.dataset.sizes || '[]');
+      sizes.forEach(function(s) { addSizeRow('editSizeRows', s.size, s.stock); });
+      if (!sizes.length) addSizeRow('editSizeRows');
+
+      updateImageCounts();
+      editModal.show();
+    } catch (err) {
+      console.error('Error opening edit modal:', err);
+      Swal.fire({ 
+        icon: 'error', 
+        title: 'Error', 
+        text: 'Failed to open edit modal: ' + err.message,
+        confirmButtonColor: '#212529'
+      });
+    }
+  }
+
+  // ── Add Variant Submit ────────────────────────────────────────────────────
+  document.getElementById('addBtn').addEventListener('click', async function() {
+    var color        = document.getElementById('addColor').value.trim();
+    var salePrice    = document.getElementById('addSalePrice').value;
+    var regularPrice = document.getElementById('addRegularPrice').value;
+    var isActive     = document.getElementById('addVisibility').value === 'true';
+    var sizeData     = collectSizes('addSizeRows');
+    var sizes        = sizeData.sizes;
+    var errEl        = document.getElementById('addError');
+    var sizeErrEl    = document.getElementById('addSizeError');
+    var btn          = this;
+
+    // Clear errors
+    sizeErrEl.textContent = '';
+
+    // Validation
+    if (!color) {
+      errEl.textContent = 'Color is required';
+      document.getElementById('addColor').classList.add('is-invalid');
+      return;
+    }
+    
+    if (color.length < 2 || color.length > 30 || !/^[a-zA-Z\s\-]+$/.test(color)) {
+      errEl.textContent = 'Invalid color name (2-30 characters, letters/spaces/hyphens only)';
+      return;
+    }
+
+    if (!salePrice || !regularPrice) { 
+      errEl.textContent = 'Sale Price and Regular Price are required'; 
+      return; 
+    }
+    
+    if (parseFloat(salePrice) < 0 || parseFloat(regularPrice) < 0) {
+      errEl.textContent = 'Prices must be positive numbers';
+      return;
+    }
+    
+    if (parseFloat(salePrice) > parseFloat(regularPrice)) {
+      errEl.textContent = 'Sale price cannot exceed regular price';
+      return;
+    }
+
+    // Check for duplicate sizes
+    if (sizeData.hasDuplicate) {
+      sizeErrEl.textContent = 'Duplicate size detected: "' + sizeData.duplicateSize + '". Each size must be unique.';
+      return;
+    }
+
+    // Image validation: minimum 3 images
+    var validImages = addCroppedFiles.filter(function(f) { return f !== null; }).length;
+    if (validImages < 3) {
+      errEl.textContent = 'Please upload at least 3 images (currently: ' + validImages + ')';
+      document.getElementById('addImageError').textContent = 'Minimum 3 images required';
+      return;
+    }
+    
+    errEl.textContent = '';
+    btn.disabled = true; 
+    btn.textContent = 'Adding...';
+
+    try {
+      // Upload images to Cloudinary
+      var imageUrls = [];
+      for (var i = 0; i < addCroppedFiles.length; i++) {
+        var blob = addCroppedFiles[i];
+        if (!blob) continue;
+        
+        var formData = new FormData();
+        formData.append('image', blob, 'variant-' + i + '.jpg');
+        
+        var uploadRes = await fetch('/admin/upload-image', {
+          method: 'POST',
+          body: formData
+        });
+        var uploadData = await uploadRes.json();
+        
+        if (uploadData.success) {
+          imageUrls.push(uploadData.url);
+        }
+      }
+
+      // Create variant
+      var response = await fetch('/admin/products/' + productId + '/variants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          color: color, 
+          salePrice: salePrice, 
+          regularPrice: regularPrice, 
+          isActive: isActive,
+          sizes: sizes,
+          images: imageUrls
+        })
+      });
+      
+      var data = await response.json();
+      
+      if (data.success) {
+        addModal.hide();
+        Swal.fire({ 
+          icon:'success', 
+          title:'Added!', 
+          text: data.message,
+          timer:1500, 
+          showConfirmButton:false
+        }).then(function() { location.reload(); });
+      } else {
+        errEl.textContent = data.message;
+        btn.disabled = false; 
+        btn.textContent = 'Add Variant';
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      errEl.textContent = 'Failed to add variant: ' + error.message;
+      btn.disabled = false; 
+      btn.textContent = 'Add Variant';
+    }
+  });
+
+  // ── Edit Variant Submit ───────────────────────────────────────────────────
+  document.getElementById('editBtn').addEventListener('click', async function() {
+    var vid          = document.getElementById('editVariantId').value;
+    var color        = document.getElementById('editColor').value.trim();
+    var salePrice    = document.getElementById('editSalePrice').value;
+    var regularPrice = document.getElementById('editRegularPrice').value;
+    var isActive     = document.getElementById('editVisibility').value === 'true';
+    var sizeData     = collectSizes('editSizeRows');
+    var sizes        = sizeData.sizes;
+    var errEl        = document.getElementById('editError');
+    var btn          = this;
+
+    if (!color || !salePrice || !regularPrice) { 
+      errEl.textContent = 'Color, Sale Price, and Regular Price are required'; 
+      return; 
+    }
+    
+    if (parseFloat(salePrice) > parseFloat(regularPrice)) {
+      errEl.textContent = 'Sale price cannot exceed regular price';
+      return;
+    }
+    
+    // Check for duplicate sizes
+    if (sizeData.hasDuplicate) {
+      errEl.textContent = 'Duplicate size detected: "' + sizeData.duplicateSize + '". Each size must be unique.';
+      return;
+    }
+    
+    // Check total image count (existing not removed + new)
+    var existingCount = editExistingImages.length - editRemovedExisting.length;
+    var newCount = editCroppedFiles.filter(function(f) { return f !== null; }).length;
+    var totalImages = existingCount + newCount;
+    
+    if (totalImages < 3) {
+      errEl.textContent = 'Total images must be at least 3 (current: ' + totalImages + ')';
+      document.getElementById('editImageError').textContent = 'Need at least 3 images total';
+      return;
+    }
+    
+    errEl.textContent = '';
+    btn.disabled = true; 
+    btn.textContent = 'Saving...';
+
+    try {
+      // Upload new images if any
+      var newImageUrls = [];
+      for (var i = 0; i < editCroppedFiles.length; i++) {
+        var blob = editCroppedFiles[i];
+        if (!blob) continue;
+        
+        var formData = new FormData();
+        formData.append('image', blob, 'variant-edit-' + i + '.jpg');
+        
+        var uploadRes = await fetch('/admin/upload-image', {
+          method: 'POST',
+          body: formData
+        });
+        var uploadData = await uploadRes.json();
+        
+        if (uploadData.success) {
+          newImageUrls.push(uploadData.url);
+        }
+      }
+      
+      // Calculate final images array (keep existing, remove deleted, add new)
+      var finalImages = [];
+      editExistingImages.forEach(function(img, idx) {
+        if (!editRemovedExisting.includes(idx)) {
+          finalImages.push(img);
+        }
+      });
+      finalImages = finalImages.concat(newImageUrls);
+
+      // Update variant
+      var response = await fetch('/admin/products/' + productId + '/variants/' + vid, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          color: color, 
+          salePrice: salePrice, 
+          regularPrice: regularPrice, 
+          isActive: isActive,
+          sizes: sizes,
+          images: finalImages
+        })
+      });
+      
+      var data = await response.json();
+      
+      if (data.success) {
+        editModal.hide();
+        Swal.fire({ 
+          icon:'success', 
+          title:'Updated!', 
+          text: data.message,
+          timer:1500, 
+          showConfirmButton:false
+        }).then(function() { location.reload(); });
+      } else {
+        errEl.textContent = data.message;
+        btn.disabled = false; 
+        btn.textContent = 'Save Changes';
+      }
+    } catch (error) {
+      console.error('Error:', error);
+      errEl.textContent = 'Failed to update variant: ' + error.message;
+      btn.disabled = false; 
+      btn.textContent = 'Save Changes';
+    }
+  });
+
+  // ── Toggle Variant Active ─────────────────────────────────────────────────
+  function toggleVariant(btn) {
+    var vid = btn.dataset.id;
+    fetch('/admin/products/' + productId + '/variants/' + vid + '/toggle', { method: 'PATCH' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.success) {
+        var badge  = document.getElementById('vbadge-' + vid);
+        badge.textContent = data.isActive ? 'Active' : 'Inactive';
+        badge.className   = 'badge ' + (data.isActive ? 'bg-success' : 'bg-danger');
+        btn.textContent   = data.isActive ? 'Deactivate' : 'Activate';
+        btn.className     = 'btn btn-sm ' + (data.isActive ? 'btn-danger' : 'btn-success');
+        Swal.fire({ icon:'success', title:'Done!', text: data.message,
+          timer:1200, showConfirmButton:false });
+      }
+    });
+  }
+
+  // ── Event delegation for Edit buttons ─────────────────────────────────────
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('variantTableBody').addEventListener('click', function(e) {
+      if (e.target.classList.contains('edit-variant-btn') || e.target.closest('.edit-variant-btn')) {
+        var btn = e.target.classList.contains('edit-variant-btn') ? e.target : e.target.closest('.edit-variant-btn');
+        openEditModal(btn);
+      }
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Category Management - NextStep Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body{
+      margin-top: 20px;
+      margin-left: 230px;
+      background: #f8f9fa;
+    }
+   
+  </style> 
+</head>
+<body>
+
+<%- include('../partials/sidebar') %>
+
+<!-- Header -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="mb-0">Category Management</h4>
+    <button type="button" class="btn btn-primary" id="openAddBtn">
+      <i class="fas fa-plus me-1"></i>Add Category
+    </button>
+  </div>
+
+
+    <div class="card-body">
+      <form method="GET" action="/admin/categories" class="row g-2 mb-4 align-items-center">
+        <div class="col-md-5">
+          <input type="text" name="search" class="form-control" placeholder="Search Category..." value="<%= search %>">
+        </div>
+        <div class="col-auto">
+          <button class="btn btn-success"><i class="fas fa-search"></i> Search</button>
+        </div>
+        <div class="col-auto">
+          <a href="/admin/categories" class="btn btn-secondary">Clear</a>
+        </div>
+
+        <div class="col-auto ms-auto d-flex align-items-center gap-2">
+          <% var sortVar = (typeof sort !== 'undefined' ? sort : 'nameAsc'); %>
+          <label for="sort">SortBy:</label>
+          <select id="sortSelect" name="sort" class="form-select form-select-sm" style="min-width:170px;" onchange="this.form.submit()">
+            <option value="nameAsc"   <%= sortVar === 'nameAsc'   ? 'selected' : '' %>>Name A → Z</option>
+            <option value="nameDesc"  <%= sortVar === 'nameDesc'  ? 'selected' : '' %>>Name Z → A</option>
+            <option value="createdDesc" <%= sortVar === 'createdDesc' ? 'selected' : '' %>>Newest</option>
+            <option value="createdAsc"  <%= sortVar === 'createdAsc'  ? 'selected' : '' %>>Oldest</option>
+          </select>
+        </div>
+      </form>
+
+      <!-- <p class="text-muted small mb-3"><%= totalResults %> categor<%= totalResults !== 1 ? 'ies' : 'y' %> found</p> -->
+
+       <div class="table-responsive">
+    <table class="table table-bordered table-hover align-middle bg-white shadow-sm">
+      <thead class="table-dark">
+       <tr>
+              <th>Category Name</th>
+              <th>Description</th>
+              <th style="width:120px; text-align:center;">Status</th>
+              <th style="width:220px; text-align:center;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (categories.length === 0) { %>
+              <tr>
+                <td colspan="4" class="text-center text-muted py-4">
+                  <i class="fas fa-tags fa-2x mb-2 d-block"></i>
+                  No categories found<% if (search) { %> for "<strong><%= search %></strong>"<% } %>
+                </td>
+              </tr>
+            <% } else { %>
+              <% categories.forEach(function(cat, i) { %>
+                <tr id="row-<%= cat._id %>">
+                  <td><strong><%= cat.name %></strong></td>
+                  <td class="text-muted"><%= cat.description ? cat.description : '-' %></td>
+
+                  <!-- Status -->
+                  <td class="text-center">
+                    <span class="badge rounded-pill <%= cat.isActive ? 'bg-success' : 'bg-danger' %>" id="status-<%= cat._id %>">
+                      <%= cat.isActive ? 'Active' : 'Inactive' %>
+                    </span>
+                  </td>
+
+                  <!-- Actions -->
+                  <td class="text-center">
+                    <div class="d-flex gap-1 justify-content-center flex-wrap">
+                      <button class="btn btn-warning btn-sm"
+                        data-id="<%= cat._id %>"
+                        data-name="<%= cat.name %>"
+                        data-desc="<%= cat.description || '' %>"
+                        data-image="<%= cat.categoryImage || '' %>"
+                        data-active="<%= cat.isActive %>"
+                        onclick="openEditModal(this)">
+                        Edit
+                      </button>
+
+                      <button class="btn btn-sm <%= cat.isActive ? 'btn-danger' : 'btn-success' %>"
+                        id="toggle-<%= cat._id %>" data-id="<%= cat._id %>" data-active="<%= cat.isActive %>" onclick="toggleStatus(this)">
+                        <!-- <i class="fas <%= cat.isActive ? 'fa-toggle-on' : 'fa-toggle-off' %> me-1"></i> -->
+                        <%= cat.isActive ? 'Deactivate' : 'Activate' %>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              <% }) %>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (totalPages > 1) { %>
+      <nav class="mt-4">
+        <ul class="pagination justify-content-center">
+          <li class="page-item <%= page===1?'disabled':'' %>">
+            <a class="page-link" href="?page=<%= page-1 %>&search=<%= encodeURIComponent(search) %>&sort=<%= sortVar %>">&laquo; Prev</a>
+          </li>
+          <% for (let p = 1; p <= totalPages; p++) { %>
+            <li class="page-item <%= page===p?'active':'' %>">
+              <a class="page-link" href="?page=<%= p %>&search=<%= encodeURIComponent(search) %>&sort=<%= sortVar %>"><%= p %></a>
+            </li>
+          <% } %>
+          <li class="page-item <%= page===totalPages?'disabled':'' %>">
+            <a class="page-link" href="?page=<%= page+1 %>&search=<%= encodeURIComponent(search) %>&sort=<%= sortVar %>">Next &raquo;</a>
+          </li>
+        </ul>
+      </nav>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<!-- ADD / EDIT MODALS (unchanged) -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title"><i class="fas fa-plus me-2"></i>Add Category</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <label class="form-label fw-semibold">Category Name <span class="text-danger">*</span></label>
+      <input type="text" id="addName" class="form-control" placeholder="e.g. MEN, WOMEN, KIDS" required>
+      <div id="addError" class="text-danger small mt-1"></div>
+
+      <!-- Description -->
+      <label class="form-label fw-semibold mt-3">Description <span class="text-danger">*</span></label>
+      <textarea id="addDesc" class="form-control" rows="2" placeholder="Enter category description..." required></textarea>
+      <div id="addDescError" class="text-danger small mt-1"></div>
+
+      <label class="form-label fw-semibold mt-3">Status <span class="text-danger">*</span></label>
+      <select id="addStatus" class="form-select form-select-sm" required>
+        <option value="true" selected>Active</option>
+        <option value="false">Inactive</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-dark" id="addBtn">Add Category</button>
+    </div>
+  </div></div>
+</div>
+
+<div class="modal fade" id="editModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title"><i class="fas fa-edit me-2"></i>Edit Category</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="editId">
+      <label class="form-label fw-semibold">Category Name <span class="text-danger">*</span></label>
+      <input type="text" id="editName" class="form-control" required>
+      <div id="editError" class="text-danger small mt-1"></div>
+
+      <label class="form-label fw-semibold mt-3">Description <span class="text-danger">*</span></label>
+      <textarea id="editDesc" class="form-control" rows="2" required></textarea>
+      <div id="editDescError" class="text-danger small mt-1"></div>
+
+      <label class="form-label fw-semibold mt-3">Status <span class="text-danger">*</span></label>
+      <select id="editStatus" class="form-select form-select-sm" required>
+        <option value="true">Active</option>
+        <option value="false">Inactive</option>
+      </select>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-dark" id="editBtn">Save Changes</button>
+    </div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const addModal  = new bootstrap.Modal(document.getElementById('addModal'));
+  const editModal = new bootstrap.Modal(document.getElementById('editModal'));
+
+  const openAddBtn = document.getElementById('openAddBtn');
+  if (openAddBtn) {
+    openAddBtn.addEventListener('click', function() {
+      document.getElementById('addName').value = '';
+      document.getElementById('addDesc').value = '';
+      document.getElementById('addName').classList.remove('is-invalid');
+      document.getElementById('addDesc').classList.remove('is-invalid');
+      document.getElementById('addError').textContent = '';
+      document.getElementById('addDescError').textContent = '';
+      addModal.show();
+      setTimeout(() => document.getElementById('addName').focus(), 300);
+    });
+  }
+
+  function openEditModal(btn) {
+    document.getElementById('editId').value   = btn.dataset.id;
+    document.getElementById('editName').value = btn.dataset.name || '';
+    document.getElementById('editDesc').value = btn.dataset.desc || '';
+    document.getElementById('editName').classList.remove('is-invalid');
+    document.getElementById('editDesc').classList.remove('is-invalid');
+    document.getElementById('editError').textContent = '';
+    document.getElementById('editDescError').textContent = '';
+
+    // set status select based on data-active
+    const isActive = btn.dataset.active === 'true';
+    document.getElementById('editStatus').value = String(isActive);
+
+    editModal.show();
+    setTimeout(() => document.getElementById('editName').focus(), 300);
+  }
+
+  // ADD CATEGORY WITH VALIDATION
+  document.getElementById('addBtn').addEventListener('click', function() {
+    const nameInput = document.getElementById('addName');
+    const descInput = document.getElementById('addDesc');
+    const name = nameInput.value.trim();
+    const desc = descInput.value.trim();
+    const statusValue = document.getElementById('addStatus').value;
+    const isActive = statusValue === 'true';
+    const nameErr = document.getElementById('addError');
+    const descErr = document.getElementById('addDescError');
+    
+    // Clear previous errors
+    nameErr.textContent = '';
+    descErr.textContent = '';
+    nameInput.classList.remove('is-invalid');
+    descInput.classList.remove('is-invalid');
+    
+    let hasError = false;
+    
+    // Category name validation
+    if (!name) {
+      nameErr.textContent = 'Category name is required';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (name.length < 2) {
+      nameErr.textContent = 'Category name must be at least 2 characters';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (name.length > 50) {
+      nameErr.textContent = 'Category name must not exceed 50 characters';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (!/^[a-zA-Z0-9\s\-_]+$/.test(name)) {
+      nameErr.textContent = 'Category name can only contain letters, numbers, spaces, hyphens and underscores';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    }
+    
+    // Description validation
+    if (!desc) {
+      descErr.textContent = 'Description is required';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    } else if (desc.length < 10) {
+      descErr.textContent = 'Description must be at least 10 characters';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    } else if (desc.length > 200) {
+      descErr.textContent = 'Description must not exceed 200 characters';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    }
+    
+    if (hasError) return;
+    
+    this.disabled = true;
+    this.textContent = 'Adding...';
+    
+    fetch('/admin/categories', {
+      method:'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name, description: desc, isActive })
+    })
+      .then(r=>r.json()).then(data=>{
+        this.disabled = false;
+        this.textContent = 'Add Category';
+        if (data.success) { 
+          addModal.hide(); 
+          Swal.fire({icon:'success',title:'Category Added!',timer:1200,showConfirmButton:false})
+            .then(()=>location.reload()); 
+        } else {
+          nameErr.textContent = data.message || 'Failed to add category';
+          nameInput.classList.add('is-invalid');
+        }
+      }).catch((error)=>{ 
+        this.disabled=false; 
+        this.textContent = 'Add Category';
+        nameErr.textContent='Network error. Please try again.';
+      });
+  });
+
+  // EDIT CATEGORY WITH VALIDATION
+  document.getElementById('editBtn').addEventListener('click', function() {
+    const id = document.getElementById('editId').value;
+    const nameInput = document.getElementById('editName');
+    const descInput = document.getElementById('editDesc');
+    const name = nameInput.value.trim();
+    const desc = descInput.value.trim();
+    const statusValue = document.getElementById('editStatus').value;
+    const isActive = statusValue === 'true';
+    const nameErr = document.getElementById('editError');
+    const descErr = document.getElementById('editDescError');
+    
+    // Clear previous errors
+    nameErr.textContent = '';
+    descErr.textContent = '';
+    nameInput.classList.remove('is-invalid');
+    descInput.classList.remove('is-invalid');
+    
+    let hasError = false;
+    
+    // Category name validation
+    if (!name) {
+      nameErr.textContent = 'Category name is required';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (name.length < 2) {
+      nameErr.textContent = 'Category name must be at least 2 characters';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (name.length > 50) {
+      nameErr.textContent = 'Category name must not exceed 50 characters';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    } else if (!/^[a-zA-Z0-9\s\-_]+$/.test(name)) {
+      nameErr.textContent = 'Category name can only contain letters, numbers, spaces, hyphens and underscores';
+      nameInput.classList.add('is-invalid');
+      nameInput.focus();
+      hasError = true;
+    }
+    
+    // Description validation
+    if (!desc) {
+      descErr.textContent = 'Description is required';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    } else if (desc.length < 10) {
+      descErr.textContent = 'Description must be at least 10 characters';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    } else if (desc.length > 200) {
+      descErr.textContent = 'Description must not exceed 200 characters';
+      descInput.classList.add('is-invalid');
+      if (!hasError) descInput.focus();
+      hasError = true;
+    }
+    
+    if (hasError) return;
+    
+    this.disabled = true;
+    this.textContent = 'Saving...';
+    
+    fetch('/admin/categories/' + id, {
+      method:'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name, description: desc, isActive })
+    })
+      .then(r=>r.json()).then(data=>{
+        this.disabled=false;
+        this.textContent = 'Save Changes';
+        if (data.success) { 
+          editModal.hide(); 
+          Swal.fire({icon:'success',title:'Category Updated!',timer:1200,showConfirmButton:false})
+            .then(()=>location.reload()); 
+        } else {
+          nameErr.textContent = data.message || 'Failed to update category';
+          nameInput.classList.add('is-invalid');
+        }
+      }).catch((error)=>{ 
+        this.disabled=false; 
+        this.textContent = 'Save Changes';
+        nameErr.textContent='Network error. Please try again.';
+      });
+  });
+
+  // REAL-TIME VALIDATION FOR ADD MODAL
+  document.getElementById('addName').addEventListener('input', function() {
+    const err = document.getElementById('addError');
+    const value = this.value.trim();
+    
+    this.classList.remove('is-invalid');
+    err.textContent = '';
+    
+    if (value && value.length < 2) {
+      err.textContent = 'Must be at least 2 characters';
+      this.classList.add('is-invalid');
+    } else if (value && value.length > 50) {
+      err.textContent = 'Must not exceed 50 characters';
+      this.classList.add('is-invalid');
+    } else if (value && !/^[a-zA-Z0-9\s\-_]+$/.test(value)) {
+      err.textContent = 'Only letters, numbers, spaces, hyphens and underscores allowed';
+      this.classList.add('is-invalid');
+    }
+  });
+  
+  // Real-time validation for add description
+  document.getElementById('addDesc').addEventListener('input', function() {
+    const err = document.getElementById('addDescError');
+    const value = this.value.trim();
+    
+    this.classList.remove('is-invalid');
+    err.textContent = '';
+    
+    if (!value) {
+      err.textContent = 'Description is required';
+      this.classList.add('is-invalid');
+    } else if (value.length < 10) {
+      err.textContent = 'Must be at least 10 characters';
+      this.classList.add('is-invalid');
+    } else if (value.length > 200) {
+      err.textContent = 'Must not exceed 200 characters';
+      this.classList.add('is-invalid');
+    }
+  });
+
+  // REAL-TIME VALIDATION FOR EDIT MODAL
+  document.getElementById('editName').addEventListener('input', function() {
+    const err = document.getElementById('editError');
+    const value = this.value.trim();
+    
+    this.classList.remove('is-invalid');
+    err.textContent = '';
+    
+    if (value && value.length < 2) {
+      err.textContent = 'Must be at least 2 characters';
+      this.classList.add('is-invalid');
+    } else if (value && value.length > 50) {
+      err.textContent = 'Must not exceed 50 characters';
+      this.classList.add('is-invalid');
+    } else if (value && !/^[a-zA-Z0-9\s\-_]+$/.test(value)) {
+      err.textContent = 'Only letters, numbers, spaces, hyphens and underscores allowed';
+      this.classList.add('is-invalid');
+    }
+  });
+  
+  // Real-time validation for edit description
+  document.getElementById('editDesc').addEventListener('input', function() {
+    const err = document.getElementById('editDescError');
+    const value = this.value.trim();
+    
+    this.classList.remove('is-invalid');
+    err.textContent = '';
+    
+    if (!value) {
+      err.textContent = 'Description is required';
+      this.classList.add('is-invalid');
+    } else if (value.length < 10) {
+      err.textContent = 'Must be at least 10 characters';
+      this.classList.add('is-invalid');
+    } else if (value.length > 200) {
+      err.textContent = 'Must not exceed 200 characters';
+      this.classList.add('is-invalid');
+    }
+  });
+
+  // toggle status
+  function toggleStatus(btn) {
+    const id = btn.dataset.id;
+    const active = btn.dataset.active === 'true';
+    const action = active ? 'Deactivate' : 'Activate';
+    
+    Swal.fire({ 
+      title: action + ' this category?', 
+      icon:'question', 
+      showCancelButton:true, 
+      confirmButtonColor: active? '#dc3545' : '#28a745', 
+      confirmButtonText:'Yes, ' + action 
+    })
+    .then(result => { 
+      if (!result.isConfirmed) return; 
+      
+      fetch('/admin/categories/' + id + '/toggle', { method:'PATCH' })
+        .then(r=>r.json()).then(data=>{
+          console.log('Toggle response:', data);
+          if (data.success) {
+            const badge = document.getElementById('status-' + id);
+            badge.textContent = data.isActive ? 'Active' : 'Inactive';
+            badge.className = 'badge rounded-pill ' + (data.isActive ? 'bg-success' : 'bg-danger');
+            btn.textContent = data.isActive ? 'Deactivate' : 'Activate';
+            btn.className = 'btn btn-sm ' + (data.isActive ? 'btn-danger' : 'btn-success');
+            btn.dataset.active = String(data.isActive);
+            Swal.fire({icon:'success',title:'Done',timer:1200,showConfirmButton:false});
+          } else {
+            Swal.fire('Error', data.message || 'Failed', 'error');
+          }
+        }).catch((error)=>{
+          console.error('Toggle error:', error);
+          Swal.fire('Error','Network error','error');
+        });
+    });
+  }
+
+
+  // sort toggle
+  const toggleSort = document.getElementById('toggleSort');
+  if (toggleSort) {
+    toggleSort.addEventListener('click', function() {
+      const params = new URLSearchParams(window.location.search);
+      const current = params.get('sort') || '<%= sortVar %>';
+      const next = current === 'nameAsc' ? 'nameDesc' : 'nameAsc';
+      params.set('sort', next);
+      params.set('page', 1);
+      window.location.search = params.toString();
+    });
+  }
+</script>
+</body>
+</html>

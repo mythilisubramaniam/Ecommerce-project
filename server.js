@@ -1,0 +1,78 @@
+require("dotenv").config({ path: require("path").resolve(__dirname, ".env") });
+
+const express = require("express");
+const path = require("path");
+const connectDB = require("./config/db");
+const session = require("express-session");
+const passport = require("./config/passport");
+const { checkBlocked  } = require("../NextStep/middlewares/auth");
+const { notFound, errorHandler } = require("./middlewares/errorHandler");
+const app = express();
+
+const userRoutes     = require("./routes/user");
+const adminRoutes    = require("./routes/admin");
+const profileRoutes  = require("./routes/customer/profile");
+const addressRoutes  = require("./routes/customer/addresses");
+const productsRoutes = require("./routes/customer/products");
+const wishlistRoutes = require("./routes/customer/wishlist");
+const cartRoutes     = require("./routes/customer/cart");
+const checkoutRoutes = require('./routes/customer/checkout');
+const orderRoutes = require('./routes/customer/order');
+
+
+connectDB();
+
+app.use(session({
+    secret: process.env.SESSION_SECRET || 'nextstep_secret',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production', // Enable in production
+        maxAge: 1000 * 60 * 60 * 24, // 24 hours
+        sameSite: 'strict' // CSRF protection
+    }
+}));
+
+app.use(passport.initialize());
+app.use(passport.session());
+
+app.use(checkBlocked);
+
+app.set("view engine", "ejs");
+app.set("views", path.join(__dirname, "views"));
+
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static(path.join(__dirname, "public")));
+
+app.use((req, res, next) => {
+    console.log(`REQUEST: ${req.method} ${req.originalUrl}`);
+    next();
+});
+
+app.use("/user",      userRoutes);
+app.use("/admin",     adminRoutes);
+app.use("/profile",   checkBlocked, profileRoutes);
+app.use("/addresses", checkBlocked, addressRoutes);
+app.use("/products",  productsRoutes);
+app.use("/wishlist",  wishlistRoutes);
+app.use("/cart",      cartRoutes);
+app.use('/checkout', checkoutRoutes);
+app.use('/order', orderRoutes);
+
+
+app.get("/login", (req, res) => res.redirect("/user/login"));
+app.get("/signup", (req, res) => res.redirect("/user/signup"));
+app.get("/", (req, res) => res.redirect("/user")); // Redirect to home page
+
+// 404 and error handling (must be after all routes)
+app.use(notFound);
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+});
+
