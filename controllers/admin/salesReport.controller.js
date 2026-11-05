@@ -133,10 +133,46 @@ const downloadPDF = async (req, res) => {
 };
 
 
+
+// =====================================================
+// 5. GET SALES BREAKDOWN (AJAX)
+// GET /admin/sales-report/breakdown
+// =====================================================
+
+const getSalesBreakdown = async (req, res) => {
+    try {
+        const { filterType, startDate, endDate } = req.query;
+
+        if (!filterType) {
+            return res.json({
+                success: false,
+                message: 'Filter type is required'
+            });
+        }
+
+        const result = await salesReportService.getSalesBreakdown({
+            filterType,
+            startDate,
+            endDate
+        });
+
+        return res.json(result);
+
+    } catch (error) {
+        console.error('Get sales breakdown error:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to generate breakdown'
+        });
+    }
+};
+
+
 // Export all functions
 module.exports = {
     getSalesReportPage,
     getSalesReportData,
     downloadExcel,
-    downloadPDF
+    downloadPDF,
+    getSalesBreakdown
 };

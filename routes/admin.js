@@ -126,6 +126,7 @@ router.patch("/offers/:id/toggle", offerController.toggleOfferStatus);
 // ── Sales Report ──────────────────────────────────────────────────────────────
 router.get("/sales-report", salesReportController.getSalesReportPage);
 router.get("/sales-report/data", salesReportController.getSalesReportData);
+router.get("/sales-report/breakdown", salesReportController.getSalesBreakdown);
 router.get("/sales-report/download/excel", salesReportController.downloadExcel);
 router.get("/sales-report/download/pdf", salesReportController.downloadPDF);
 

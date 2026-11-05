@@ -487,5 +487,171 @@ const generateExcelReport = async (query) => {
 module.exports = {
     getSalesReportData,
     generatePDFReport,
-    generateExcelReport
+    generateExcelReport,
+    getSalesBreakdown
 };
+
+
+// =====================================================
+// ENHANCED: GET SALES BREAKDOWN
+// =====================================================
+
+/**
+ * Get detailed sales breakdown with payment, category, and product analysis
+ * @param {Object} query - Query parameters
+ * @returns {Promise<Object>} Detailed breakdown data
+ */
+const getSalesBreakdown = async (query) => {
+    try {
+        const { filterType, startDate, endDate } = query;
+
+        // Get date range
+        const { from, to } = getDateRange(filterType, startDate, endDate);
+
+        // Get all delivered orders
+        const orders = await Order.find({
+            products: { $elemMatch: { status: "DELIVERED" } },
+            ordered_at: { $gte: from, $lte: to }
+        })
+        .populate("user_id", "firstName email")
+        .populate({
+            path: "products.product_id",
+            populate: { path: "category" }
+        })
+        .lean();
+
+        const breakdown = {
+            summary: {
+                totalOrders: orders.length,
+                totalProducts: 0,
+                grossRevenue: 0,
+                offerDiscounts: 0,
+                couponDiscounts: 0,
+                shippingRevenue: 0,
+                netRevenue: 0
+            },
+            paymentMethod: {
+                COD: { count: 0, amount: 0, percentage: 0 },
+                RAZORPAY: { count: 0, amount: 0, percentage: 0 },
+                WALLET: { count: 0, amount: 0, percentage: 0 }
+            },
+            categories: {},
+            topProducts: [],
+            hourlyDistribution: Array(24).fill(0),
+            dailyTrend: []
+        };
+
+        // Process each order
+        orders.forEach(order => {
+            const deliveredProducts = order.products.filter(p => p.status === 'DELIVERED');
+            breakdown.summary.totalProducts += deliveredProducts.length;
+
+            let orderGross = 0;
+            let orderOfferDiscount = 0;
+            let orderCouponDiscount = 0;
+
+            deliveredProducts.forEach(product => {
+                const originalPrice = product.original_price || product.price;
+                const quantity = product.quantity;
+                
+                orderGross += originalPrice * quantity;
+                orderOfferDiscount += (originalPrice - product.price) * quantity;
+                orderCouponDiscount += product.coupon_discount_allocated || 0;
+
+                // Category breakdown
+                const category = product.product_id?.category?.category || 'Uncategorized';
+                if (!breakdown.categories[category]) {
+                    breakdown.categories[category] = {
+                        count: 0,
+                        revenue: 0,
+                        products: []
+                    };
+                }
+                breakdown.categories[category].count += quantity;
+                breakdown.categories[category].revenue += product.price * quantity;
+
+                // Product tracking
+                const productName = product.product_id?.product_name || 'Unknown';
+                const existing = breakdown.categories[category].products.find(p => p.name === productName);
+                if (existing) {
+                    existing.count += quantity;
+                    existing.revenue += product.price * quantity;
+                } else {
+                    breakdown.categories[category].products.push({
+                        name: productName,
+                        count: quantity,
+                        revenue: product.price * quantity
+                    });
+                }
+            });
+
+            // Proportional shipping
+            const deliveredRatio = deliveredProducts.length / order.products.length;
+            const shipping = (order.shipping_charge || 0) * deliveredRatio;
+            const orderNet = (orderGross - orderOfferDiscount - orderCouponDiscount) + shipping;
+
+            breakdown.summary.grossRevenue += orderGross;
+            breakdown.summary.offerDiscounts += orderOfferDiscount;
+            breakdown.summary.couponDiscounts += orderCouponDiscount;
+            breakdown.summary.shippingRevenue += shipping;
+            breakdown.summary.netRevenue += orderNet;
+
+            // Payment method breakdown
+            const paymentMethod = order.payment_method || 'COD';
+            if (breakdown.paymentMethod[paymentMethod]) {
+                breakdown.paymentMethod[paymentMethod].count += 1;
+                breakdown.paymentMethod[paymentMethod].amount += orderNet;
+            }
+
+            // Hourly distribution
+            const hour = new Date(order.ordered_at).getHours();
+            breakdown.hourlyDistribution[hour] += orderNet;
+        });
+
+        // Calculate percentages for payment methods
+        Object.keys(breakdown.paymentMethod).forEach(method => {
+            const percentage = breakdown.summary.netRevenue > 0
+                ? Math.round((breakdown.paymentMethod[method].amount / breakdown.summary.netRevenue) * 100)
+                : 0;
+            breakdown.paymentMethod[method].percentage = percentage;
+            breakdown.paymentMethod[method].amount = Math.round(breakdown.paymentMethod[method].amount);
+        });
+
+        // Sort top products from all categories
+        const allProducts = [];
+        Object.values(breakdown.categories).forEach(cat => {
+            allProducts.push(...cat.products);
+        });
+        breakdown.topProducts = allProducts
+            .sort((a, b) => b.revenue - a.revenue)
+            .slice(0, 10)
+            .map(p => ({
+                ...p,
+                revenue: Math.round(p.revenue)
+            }));
+
+        // Round summary values
+        breakdown.summary.grossRevenue = Math.round(breakdown.summary.grossRevenue);
+        breakdown.summary.offerDiscounts = Math.round(breakdown.summary.offerDiscounts);
+        breakdown.summary.couponDiscounts = Math.round(breakdown.summary.couponDiscounts);
+        breakdown.summary.shippingRevenue = Math.round(breakdown.summary.shippingRevenue);
+        breakdown.summary.netRevenue = Math.round(breakdown.summary.netRevenue);
+
+        // Round category revenues
+        Object.keys(breakdown.categories).forEach(cat => {
+            breakdown.categories[cat].revenue = Math.round(breakdown.categories[cat].revenue);
+        });
+
+        return {
+            success: true,
+            breakdown,
+            dateRange: { from, to },
+            filterType
+        };
+
+    } catch (error) {
+        console.error('[Sales Breakdown] Error:', error);
+        throw new Error(`Failed to generate sales breakdown: ${error.message}`);
+    }
+};
+
