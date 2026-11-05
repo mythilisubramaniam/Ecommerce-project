@@ -483,14 +483,6 @@ const generateExcelReport = async (query) => {
 };
 
 
-// Export all functions
-module.exports = {
-    getSalesReportData,
-    generatePDFReport,
-    generateExcelReport,
-    getSalesBreakdown
-};
-
 
 // =====================================================
 // ENHANCED: GET SALES BREAKDOWN
@@ -655,3 +647,11 @@ const getSalesBreakdown = async (query) => {
     }
 };
 
+
+// Export all functions
+module.exports = {
+    getSalesReportData,
+    generatePDFReport,
+    generateExcelReport,
+    getSalesBreakdown
+};
