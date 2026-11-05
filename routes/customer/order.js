@@ -20,8 +20,5 @@ router.get('/my-orders', orderController.getUserOrders);
 router.get('/details/:orderId', orderController.getOrderDetails);
 router.get('/download-invoice/:orderId', orderController.downloadInvoice)
 
-// TODO: Implement coupon controller and uncomment these routes
-// router.patch('/apply-coupon', couponController.applyCoupon)
-// router.delete('/remove-coupon', couponController.removeCoupon)
 
 module.exports = router;

@@ -8,5 +8,6 @@ router.post("/toggle", wishlistController.toggleWishlist);
 router.post("/add", wishlistController.addToWishlist);
 router.post("/remove", wishlistController.removeFromWishlist);
 router.delete("/remove", wishlistController.removeFromWishlist);
+router.post("/move-to-cart", wishlistController.moveToCart);
 
 module.exports = router;

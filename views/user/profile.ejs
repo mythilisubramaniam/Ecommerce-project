@@ -218,7 +218,7 @@
 
         <!-- PROFILE IMAGE PREVIEW -->
         <img id="profileImagePreview"
-             src="<%= user.profileImage || '/images/default-profile.png' %>"
+             src="<%= user.profileImage || 'https://ui-avatars.com/api/?name=' + encodeURIComponent(user.firstName + ' ' + user.lastName) + '&size=150&background=random' %>"
              alt="Profile Picture"
              class="rounded-circle profile-image"
              style="width: 100px; height: 100px; object-fit: cover;">

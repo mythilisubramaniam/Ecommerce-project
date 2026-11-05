@@ -55,4 +55,45 @@ const changePassword = async (userId, { currentPassword, newPassword, confirmPas
     await user.save();
 };
 
-module.exports = { getProfile, updateProfile, changePassword };
+// Update profile image - Upload to Cloudinary
+const updateProfileImage = async (userId, file) => {
+    const { cloudinary } = require('../../config/cloudinary');
+    
+    try {
+        // Convert buffer to base64 data URI
+        const b64 = Buffer.from(file.buffer).toString('base64');
+        const dataURI = `data:${file.mimetype};base64,${b64}`;
+        
+        // Upload to Cloudinary
+        const result = await cloudinary.uploader.upload(dataURI, {
+            folder: 'nextstep/profile_images',
+            transformation: [
+                { width: 300, height: 300, crop: 'fill', gravity: 'face' }
+            ],
+            resource_type: 'image'
+        });
+        
+        // Update user's profile image URL in database
+        const user = await User.findByIdAndUpdate(
+            userId,
+            { profileImage: result.secure_url },
+            { new: true }
+        );
+        
+        if (!user) {
+            throw new Error('User not found');
+        }
+        
+        return result.secure_url;
+    } catch (error) {
+        console.error('Cloudinary upload error:', error);
+        throw new Error('Failed to upload profile image: ' + error.message);
+    }
+};
+
+module.exports = { 
+    getProfile, 
+    updateProfile, 
+    changePassword,
+    updateProfileImage 
+};

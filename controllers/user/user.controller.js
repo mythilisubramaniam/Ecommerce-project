@@ -1,6 +1,7 @@
 const userService = require("../../services/customer/userService");
+const { getNavbarCounts } = require("../../utils/navbarHelper");
 
-const navDefaults = { name: "", query: {}, cartCount: 0, wishlistCount: 0 };
+const navDefaults = { name: "", query: {} };
 
 const loadHome = async (req, res) => {
     try {

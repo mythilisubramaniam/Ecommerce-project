@@ -1,613 +1,510 @@
+
+
 const userModel = require("../../models/userModel");
 const ProductVariation = require("../../models/productVariationModel");
+const Product = require("../../models/productModel");
 const Address = require("../../models/addressModel");
 const Cart = require("../../models/cartModel");
 const Order = require("../../models/orderModel");
 const WalletTransaction = require("../../models/walletModel");
 const Coupon = require("../../models/couponModel");
-
-const {
-    generateOrderNumber
-} = require("../../utils/orderNumberGenerator");
-
+const { generateOrderNumber } = require("../../utils/orderNumberGenerator");
 const razorpayInstance = require("../../config/razorpay");
-
-const {
-    calculateCartTotals
-} = require("../../utils/cartCalculator");
-
+const { calculateCartTotals } = require("../../utils/cartCalculator");
 const crypto = require("crypto");
-// const PDFDocument = require("pdfkit"); // TODO: Install pdfkit for invoice generation
-
-const {
-    formatDate,
-    formatDateTime,
-    formatDateForInput
-} = require("../../utils/dateFormatter");
+const { formatDate, formatDateTime } = require("../../utils/dateFormatter");
+const { PAYMENT_METHOD, MESSAGES } = require("../../constants");
 
 
-// ======================================================
-// PLACE ORDER
-// ======================================================
+// Validate COD order limit
+ 
+const isValidCODOrder = (paymentMethod, total) => {
+    return !(paymentMethod === "COD" && total > 1000);
+};
+
+
+ // Build order products array from cart items
+ 
+const buildOrderProducts = (cartItems, couponDiscount, subtotal) => {
+    const orderProducts = [];
+    
+    for (const item of cartItems) {
+        const product = {
+            variation: item.variation,
+            name: item.name,
+            quantity: item.quantity,
+            price: item.price,
+            original_price: item.originalPrice,
+            color: item.color,
+            size: item.size,
+            images: item.images,
+            status: "ORDERED",
+            coupon_discount_allocated: 0
+        };
+        
+        // Allocate coupon discount
+        if (couponDiscount > 0 && subtotal > 0) {
+            const itemTotal = item.originalPrice * item.quantity;
+            product.coupon_discount_allocated = Math.round(
+                (couponDiscount * itemTotal) / subtotal
+            );
+        }
+        
+        // Calculate discount percentage
+        if (item.originalPrice > 0) {
+            product.discount_percentage = Math.round(
+                ((item.originalPrice - item.price) / item.originalPrice) * 100
+            );
+        } else {
+            product.discount_percentage = 0;
+        }
+        
+        orderProducts.push(product);
+    }
+    
+    return orderProducts;
+};
+
+/**
+ * Update stock for order items
+ */
+const updateStockForOrder = async (cartItems) => {
+    try {
+        for (const item of cartItems) {
+            // Find the product containing this variant
+            const product = await Product.findOne({
+                "variants._id": item.variation
+            });
+            
+            if (!product) {
+                console.error(`Product not found for variant ${item.variation}`);
+                continue;
+            }
+            
+            // Find the variant
+            const variant = product.variants.id(item.variation);
+            
+            if (!variant) {
+                console.error(`Variant ${item.variation} not found in product`);
+                continue;
+            }
+            
+            // Find the size and reduce stock
+            const sizeItem = variant.sizes.find(s => s.size === item.size);
+            
+            if (sizeItem) {
+                sizeItem.stock -= item.quantity;
+                
+                // Ensure stock doesn't go negative
+                if (sizeItem.stock < 0) {
+                    sizeItem.stock = 0;
+                }
+                
+                await product.save();
+            } else {
+                console.error(`Size ${item.size} not found in variant ${item.variation}`);
+            }
+        }
+    } catch (error) {
+        console.error("Error updating stock:", error);
+        throw error;
+    }
+};
+
+/**
+ * Build shipping address from address document
+ */
+const buildShippingAddress = (address) => {
+    return {
+        name: address.name,
+        label: address.label,
+        type: address.type || "HOME",
+        house_number: address.house_number,
+        street: address.street || "",
+        locality: address.locality || "",
+        city: address.city,
+        state: address.state,
+        pincode: address.pincode.toString(),
+        phone_number: address.phone_number
+    };
+};
+
+/**
+ * Get estimated delivery date (3 days from now)
+ */
+const getEstimatedDelivery = () => {
+    const estimatedDelivery = new Date();
+    estimatedDelivery.setDate(estimatedDelivery.getDate() + 3);
+    return estimatedDelivery;
+};
+
+/**
+ * Update coupon usage for user
+ */
+const updateCouponUsage = async (couponCode, userId) => {
+    console.log(`\n[UPDATE COUPON USAGE] Called with code: ${couponCode}, userId: ${userId}`);
+    
+    if (!couponCode) {
+        console.log('[UPDATE COUPON USAGE] ❌ No coupon code provided');
+        return;
+    }
+    
+    const coupon = await Coupon.findOne({ code: couponCode });
+    
+    if (!coupon) {
+        console.log(`[UPDATE COUPON USAGE] ❌ Coupon not found: ${couponCode}`);
+        return;
+    }
+    
+    console.log(`[UPDATE COUPON USAGE] ✅ Coupon found: ${coupon.code}`);
+    console.log(`[UPDATE COUPON USAGE] Current usedBy array:`, JSON.stringify(coupon.usedBy, null, 2));
+    
+    // Find user in usedBy array
+    let userFound = false;
+    
+    for (const item of coupon.usedBy) {
+        if (item.userId && item.userId.toString() === userId.toString()) {
+            const oldCount = item.count;
+            item.count += 1;
+            console.log(`[UPDATE COUPON USAGE] 📊 User found! Updated count: ${oldCount} → ${item.count}`);
+            userFound = true;
+            break;
+        }
+    }
+    
+    // Add new user if not found
+    if (!userFound) {
+        console.log(`[UPDATE COUPON USAGE] 🆕 Adding new user to usedBy array`);
+        coupon.usedBy.push({
+            userId: userId,
+            count: 1
+        });
+    }
+    
+    await coupon.save();
+    console.log(`[UPDATE COUPON USAGE] ✅ Saved successfully!\n`);
+};
+
+/**
+ * Clear cart and coupon session
+ */
+const clearCartAndSession = async (userId, session) => {
+    await Cart.deleteMany({ userId: userId });
+    
+    if (session) {
+        delete session.appliedCoupon;
+    }
+};
+
+/**
+ * Add refund to wallet
+ */
+const addRefundToWallet = async (userId, amount, orderNumber, orderId) => {
+    const user = await userModel.findById(userId);
+    
+    if (!user) {
+        return;
+    }
+    
+    // Add to wallet
+    user.wallet = (user.wallet || 0) + amount;
+    await user.save();
+    
+    // Create wallet transaction
+    await WalletTransaction.create({
+        user_id: userId,
+        amount: amount,
+        type: "credit",
+        description: `Refund for cancelled item - Order #${orderNumber}`,
+        order_id: orderId
+    });
+};
+
+/**
+ * Calculate refund amount for product
+ */
+const calculateProductRefund = (product) => {
+    const productTotal = product.price * product.quantity;
+    const couponDiscount = product.coupon_discount_allocated || 0;
+    return productTotal - couponDiscount;
+};
+
+/**
+ * Restore stock after cancellation
+ */
+const restoreStock = async (product) => {
+    try {
+        // Get the full product with variants
+        const fullProduct = await Product.findOne({
+            "variants._id": product.variation
+        });
+        
+        if (!fullProduct) {
+            console.error("Product not found for stock restoration");
+            return;
+        }
+        
+        // Find the variant
+        const variant = fullProduct.variants.id(product.variation);
+        
+        if (!variant) {
+            console.error("Variant not found for stock restoration");
+            return;
+        }
+        
+        // Find the size and restore stock
+        const sizeItem = variant.sizes.find(s => s.size === product.size);
+        
+        if (sizeItem) {
+            sizeItem.stock += product.quantity;
+            await fullProduct.save();
+        }
+    } catch (error) {
+        console.error("Error restoring stock:", error);
+    }
+};
+
+// =====================================================
+// 1. PLACE ORDER
+// =====================================================
 
 const placeOrder = async (userId, body, session) => {
-
-    const {
-        addressId,
-        paymentMethod = "COD"
-    } = body;
-
-
-    // -----------------------------
-    // Validation
-    // -----------------------------
-
-    if (!addressId || !paymentMethod) {
-        return {
-            success: false,
-            statusCode: 400,
-            message: "Missing required fields: addressId or paymentMethod"
-        };
-    }
-
-
+    const addressId = body.addressId;
+    const paymentMethod = body.paymentMethod || "COD";
+    
+    // Validate user
     if (!userId) {
         return {
             success: false,
             statusCode: 401,
-            message: "User not authenticated"
+            message: MESSAGES.USER_NOT_AUTHENTICATED
         };
     }
-
-
-    // -----------------------------
+    
+    // Validate address
+    if (!addressId) {
+        return {
+            success: false,
+            statusCode: 400,
+            message: "Please select an address"
+        };
+    }
+    
     // Get cart details
-    // -----------------------------
-
-    const cartCalculation =
-        await calculateCartTotals(userId, session);
-
-
-    if (!cartCalculation.success) {
+    const cart = await calculateCartTotals(userId, session);
+    
+    if (!cart.success) {
         return {
             success: false,
             statusCode: 400,
-            message:
-                cartCalculation.message ||
-                "Unable to calculate cart totals"
+            message: cart.message || "Unable to calculate cart"
         };
     }
-
-
-    if (cartCalculation.items.length === 0) {
+    
+    if (!cart.items || cart.items.length === 0) {
         return {
             success: false,
             statusCode: 400,
-            message: "No available products to order"
+            message: "Your cart is empty"
         };
     }
-
-
-    // -----------------------------
+    
     // Get address
-    // -----------------------------
-
     const address = await Address.findById(addressId);
-
-
+    
     if (!address) {
         return {
             success: false,
-            statusCode: 400,
-            message: "Shipping address not found"
+            statusCode: 404,
+            message: "Address not found"
         };
     }
-
-
-    // -----------------------------
-    // Cart totals
-    // -----------------------------
-
-    const subtotal = cartCalculation.subtotal;
-
-    const shipping_charge =
-        cartCalculation.shipping;
-
-    const couponDiscount =
-        cartCalculation.couponDiscount;
-
-    const appliedCouponCode =
-        cartCalculation.appliedCouponCode;
-
-    const total =
-        cartCalculation.total;
-
-
-    // -----------------------------
-    // COD restriction
-    // -----------------------------
-
-    if (
-        paymentMethod === "COD" &&
-        total > 1000
-    ) {
+    
+    // Extract cart values
+    const subtotal = cart.subtotal;
+    const shipping = cart.shipping;
+    const couponDiscount = cart.couponDiscount || 0;
+    const couponCode = cart.appliedCouponCode;
+    const total = cart.total;
+    
+    // Validate COD limit
+    if (!isValidCODOrder(paymentMethod, total)) {
         return {
             success: false,
             statusCode: 400,
-            message:
-                "Cash on Delivery is not available for orders above Rs 1000. Please choose another payment method."
+            message: "COD is available only for orders below Rs 1000"
         };
     }
-
-
-    // -----------------------------
-    // Convert cart items
-    // -----------------------------
-
-    const originalSubtotal =
-        cartCalculation.items.reduce(
-            (sum, item) =>
-                sum +
-                (item.originalPrice * item.quantity),
-            0
-        );
-
-
-    const orderProducts =
-        cartCalculation.items.map(item => {
-
-            const originalItemTotal =
-                item.originalPrice * item.quantity;
-
-
-            const couponAllocation =
-                couponDiscount > 0
-                    ? Math.round(
-                        (
-                            couponDiscount *
-                            originalItemTotal
-                        ) /
-                        originalSubtotal *
-                        100
-                    ) / 100
-                    : 0;
-
-
-            return {
-                variation: item.variation,
-
-                name: item.name,
-
-                quantity: item.quantity,
-
-                price: item.price,
-
-                original_price:
-                    item.originalPrice,
-
-                discount_percentage:
-                    Math.round(
-                        (
-                            item.originalPrice -
-                            item.price
-                        ) /
-                        item.originalPrice *
-                        100
-                    ),
-
-                appliedOfferType:
-                    "Calculated Offer",
-
-                color: item.color,
-
-                size: item.size,
-
-                images: item.images,
-
-                status: "ORDERED",
-
-                coupon_discount_allocated:
-                    couponAllocation
-            };
-        });
-
-
-    // -----------------------------
-    // Stock updates
-    // -----------------------------
-
-    const stockUpdates =
-        cartCalculation.items.map(item => ({
-            updateOne: {
-                filter: {
-                    _id: item.variation
-                },
-
-                update: {
-                    $inc: {
-                        stock_quantity:
-                            -item.quantity
-                    }
-                }
-            }
-        }));
-
-
-    // -----------------------------
-    // Shipping address
-    // -----------------------------
-
-    const shippingAddress = {
-        name: address.name,
-
-        label: address.label,
-
-        type: address.type || "HOME",
-
-        house_number:
-            address.house_number,
-
-        street:
-            address.street || "",
-
-        locality:
-            address.locality,
-
-        city:
-            address.city,
-
-        state:
-            address.state,
-
-        pincode:
-            address.pincode.toString(),
-
-        phone_number:
-            address.phone_number
-    };
-
-
-    // -----------------------------
-    // Order number
-    // -----------------------------
-
-    const orderNumber =
-        await generateOrderNumber();
-
-
-    const estimatedDelivery =
-        new Date();
-
-    estimatedDelivery.setDate(
-        estimatedDelivery.getDate() + 3
-    );
-
-
+    
+    // Build order data
+    const orderProducts = buildOrderProducts(cart.items, couponDiscount, subtotal);
+    const shippingAddress = buildShippingAddress(address);
+    const orderNumber = await generateOrderNumber();
+    const estimatedDelivery = getEstimatedDelivery();
+    
     // ==================================================
-    // COD
+    // COD PAYMENT
     // ==================================================
-
+    
     if (paymentMethod === "COD") {
-
         const order = new Order({
-
-            order_number:
-                orderNumber,
-
-            user_id:
-                userId,
-
-            products:
-                orderProducts,
-
-            total,
-
-            subtotal,
-
+            order_number: orderNumber,
+            user_id: userId,
+            products: orderProducts,
+            subtotal: subtotal,
             tax: 0,
-
-            shipping_charge,
-
-            coupon_discount:
-                couponDiscount,
-
-            applied_coupon_code:
-                appliedCouponCode,
-
-            shipping_address:
-                shippingAddress,
-
-            payment_method:
-                paymentMethod,
-
-            estimated_delivery_date:
-                estimatedDelivery,
-
-            status:
-                "ORDERED",
-
-            payment_status:
-                "PENDING"
+            shipping_charge: shipping,
+            coupon_discount: couponDiscount,
+            applied_coupon_code: couponCode,
+            total: total,
+            shipping_address: shippingAddress,
+            payment_method: "COD",
+            payment_status: "PENDING",
+            status: "ORDERED",
+            estimated_delivery_date: estimatedDelivery
         });
-
-
-        const savedOrder =
-            await order.save();
-        console.log('✅ COD Order saved:', savedOrder.order_number);
-
-
+        
+        const savedOrder = await order.save();
+        
         // Reduce stock
-        await ProductVariation.bulkWrite(
-            stockUpdates
-        );
-        console.log('✅ Stock reduced');
-
-
-        // Clear cart
-        console.log('🔍 COD - Clearing cart for user:', userId);
-        const cartDeleteResult = await Cart.deleteMany({
-            user_id: userId
-        });
-        console.log(`✅ COD - Cart cleared for user ${userId}:`, cartDeleteResult.deletedCount, 'items removed');
-
-
-        // Coupon usage
-        await updateCouponUsage(
-            appliedCouponCode,
-            userId
-        );
-
-
-        delete session.appliedCoupon;
-
-
+        await updateStockForOrder(cart.items);
+        
+        // Clear cart and session
+        await clearCartAndSession(userId, session);
+        
+        // Update coupon
+        await updateCouponUsage(couponCode, userId);
+        
         return {
             success: true,
             statusCode: 200,
-
-            orderId:
-                savedOrder._id,
-
-            orderNumber:
-                savedOrder.order_number,
-
-            message:
-                "Order placed successfully (COD)"
+            orderId: savedOrder._id,
+            orderNumber: savedOrder.order_number,
+            message: "Order placed successfully"
         };
     }
-
-
+    
     // ==================================================
-    // WALLET
+    // WALLET PAYMENT
     // ==================================================
-
+    
     if (paymentMethod === "WALLET") {
-
-        const user =
-            await userModel.findById(userId);
-
-
+        const user = await userModel.findById(userId);
+        
         if (!user) {
             return {
                 success: false,
                 statusCode: 404,
-                message: "User not found"
+                message: MESSAGES.USER_NOT_FOUND
             };
         }
-
-
-        const walletBalance =
-            user.wallet || 0;
-
-
+        
+        const walletBalance = user.wallet || 0;
+        
         if (walletBalance < total) {
             return {
                 success: false,
                 statusCode: 400,
-                message: "Not enough wallet balance"
+                message: "Insufficient wallet balance"
             };
         }
-
-
+        
         const order = new Order({
-
-            order_number:
-                orderNumber,
-
-            user_id:
-                userId,
-
-            products:
-                orderProducts,
-
-            total,
-
-            subtotal,
-
+            order_number: orderNumber,
+            user_id: userId,
+            products: orderProducts,
+            subtotal: subtotal,
             tax: 0,
-
-            shipping_charge,
-
-            coupon_discount:
-                couponDiscount,
-
-            applied_coupon_code:
-                appliedCouponCode,
-
-            shipping_address:
-                shippingAddress,
-
-            payment_method:
-                "WALLET",
-
-            estimated_delivery_date:
-                estimatedDelivery,
-
-            status:
-                "ORDERED",
-
-            payment_status:
-                "COMPLETED"
+            shipping_charge: shipping,
+            coupon_discount: couponDiscount,
+            applied_coupon_code: couponCode,
+            total: total,
+            shipping_address: shippingAddress,
+            payment_method: "WALLET",
+            payment_status: "COMPLETED",
+            status: "ORDERED",
+            estimated_delivery_date: estimatedDelivery
         });
-
-
-        const savedOrder =
-            await order.save();
-
-
-        // Deduct wallet
-        user.wallet =
-            walletBalance - total;
-
+        
+        const savedOrder = await order.save();
+        
+        // Deduct from wallet
+        user.wallet = walletBalance - total;
         await user.save();
-
-
-        // Wallet transaction
+        
+        // Create wallet transaction
         await WalletTransaction.create({
-
-            user_id:
-                userId,
-
-            amount:
-                total,
-
-            type:
-                "debit",
-
-            description:
-                `Order payment for Order #${orderNumber}`
+            user_id: userId,
+            amount: total,
+            type: "debit",
+            description: `Payment for Order #${orderNumber}`,
+            order_id: savedOrder._id
         });
-
-
+        
         // Reduce stock
-        await ProductVariation.bulkWrite(
-            stockUpdates
-        );
-
-
-        // Clear cart
-        const cartDeleteResult = await Cart.deleteMany({
-            user_id: userId
-        });
-        console.log(`✅ Cart cleared for user ${userId}:`, cartDeleteResult.deletedCount, 'items removed');
-
-
-        // Coupon
-        await updateCouponUsage(
-            appliedCouponCode,
-            userId
-        );
-
-
-        delete session.appliedCoupon;
-
-
+        await updateStockForOrder(cart.items);
+        
+        // Clear cart and session
+        await clearCartAndSession(userId, session);
+        
+        // Update coupon
+        await updateCouponUsage(couponCode, userId);
+        
         return {
             success: true,
             statusCode: 200,
-
-            orderId:
-                savedOrder._id,
-
-            orderNumber:
-                savedOrder.order_number,
-
-            message:
-                "Order placed successfully using Wallet"
+            orderId: savedOrder._id,
+            orderNumber: savedOrder.order_number,
+            message: "Order placed using wallet"
         };
     }
-
-
+    
     // ==================================================
-    // RAZORPAY
+    // RAZORPAY PAYMENT
     // ==================================================
-
-    if (
-        paymentMethod === "RAZORPAY" ||
-        paymentMethod === "RAZOR_PAY" ||
-        paymentMethod === "ONLINE"
-    ) {
-
+    
+    if (paymentMethod === "RAZORPAY" || paymentMethod === "ONLINE") {
         if (!razorpayInstance) {
-            throw new Error(
-                "Razorpay is not initialized"
-            );
+            return {
+                success: false,
+                statusCode: 500,
+                message: "Razorpay is not configured"
+            };
         }
-
-
-        const orderData = {
-
-            userId,
-
-            orderProducts,
-
-            subtotal,
-
-            shipping_charge,
-
-            couponDiscount,
-
-            appliedCouponCode,
-
-            total,
-
-            shippingAddress,
-
-            paymentMethod,
-
-            estimatedDelivery,
-
-            stockUpdates,
-
-            cartItems:
-                cartCalculation.items
+        
+        const pendingOrder = {
+            userId: userId,
+            orderProducts: orderProducts,
+            subtotal: subtotal,
+            shipping: shipping,
+            couponDiscount: couponDiscount,
+            couponCode: couponCode,
+            total: total,
+            shippingAddress: shippingAddress,
+            estimatedDelivery: estimatedDelivery,
+            cartItems: cart.items // Store cart items for stock update
         };
-
-
-        // Save temporary order data
-        session.pendingOrder =
-            orderData;
-
-        session.pendingOrderExpiry =
-            Date.now() +
-            (15 * 60 * 1000);
-
-
-        const razorpayOrder =
-            await createRazorpayOrder(
-                total,
-                `ord_${Date.now()}`
-            );
-
-
+        
+        // Save in session (15 minutes expiry)
+        session.pendingOrder = pendingOrder;
+        session.pendingOrderExpiry = Date.now() + 15 * 60 * 1000;
+        
+        // Create Razorpay order
+        const razorpayOrder = await createRazorpayOrder(total, orderNumber);
+        
         return {
             success: true,
             statusCode: 200,
-
-            key:
-                process.env.RAZORPAY_KEY_ID,
-
-            amount:
-                razorpayOrder.amount,
-
-            currency:
-                razorpayOrder.currency,
-
-            razorpayOrderId:
-                razorpayOrder.id,
-
-            message:
-                "Proceed to payment",
-
-            tempOrderData: {
-                total,
-
-                orderNumber
-            }
+            key: process.env.RAZORPAY_KEY_ID,
+            amount: razorpayOrder.amount,
+            currency: razorpayOrder.currency,
+            razorpayOrderId: razorpayOrder.id,
+            orderNumber: orderNumber,
+            message: "Proceed to payment"
         };
     }
-
-
+    
+    // Invalid payment method
     return {
         success: false,
         statusCode: 400,
@@ -615,214 +512,57 @@ const placeOrder = async (userId, body, session) => {
     };
 };
 
+// =====================================================
+// 2. CREATE RAZORPAY ORDER
+// =====================================================
 
-// ======================================================
-// RAZORPAY ORDER
-// ======================================================
-
-const createRazorpayOrder =
-    async (amount, orderId) => {
-
-        const finalAmount =
-            Math.round(amount);
-
-        const amountInPaise =
-            finalAmount * 100;
-
-
-        const orderOptions = {
-
-            amount:
-                amountInPaise,
-
-            currency:
-                "INR",
-
-            receipt:
-                orderId.toString()
-        };
-
-
-        try {
-
-            const order =
-                await razorpayInstance.orders.create(
-                    orderOptions
-                );
-
-            return order;
-
-        } catch (error) {
-
-            let message =
-                "Unknown Razorpay error";
-
-
-            if (error.error) {
-                message =
-                    error.error.description ||
-                    error.error.code ||
-                    message;
-            }
-            else if (error.message) {
-                message =
-                    error.message;
-            }
-
-
-            throw new Error(
-                `Razorpay order creation failed: ${message}`
-            );
-        }
-    };
-
-
-// ======================================================
-// COUPON USAGE
-// ======================================================
-
-const updateCouponUsage =
-    async (couponCode, userId) => {
-
-        if (!couponCode) {
-            return;
-        }
-
-
-        const coupon =
-            await Coupon.findOne({
-                code: couponCode
-            });
-
-
-        if (!coupon) {
-            return;
-        }
-
-
-        const index =
-            coupon.usedBy.findIndex(
-                user =>
-                    user.userId &&
-                    user.userId.toString() ===
-                    userId.toString()
-            );
-
-
-        if (index >= 0) {
-
-            coupon.usedBy[index].count += 1;
-
-        } else {
-
-            coupon.usedBy.push({
-                userId,
-                count: 1
-            });
-        }
-
-
-        await coupon.save();
-    };
-
-
-// ======================================================
-// GET ORDER FAILURE
-// ======================================================
-
-const getOrderFailure = async (session) => {
+const createRazorpayOrder = async (amount, orderId) => {
+    const amountInPaise = Math.round(amount * 100);
     
-    // Clear pending order from session
-    if (session.pendingOrder) {
-        delete session.pendingOrder;
-        delete session.pendingOrderExpiry;
-    }
-    
-    return {
-        success: true,
-        order: {
-            _id: null,
-            orderNumber: "N/A",
-            total: 0,
-            paymentDetails: {
-                method: "RAZORPAY",
-                status: "FAILED"
-            },
-            failureReason: "Payment was cancelled or failed. Please try again."
-        },
-        name: ""
+    const options = {
+        amount: amountInPaise,
+        currency: "INR",
+        receipt: orderId.toString()
     };
-};
-
-
-// ======================================================
-// GET ORDER SUCCESS
-// ======================================================
-
-const getOrderSuccess = async (orderId, userId) => {
     
     try {
-        const order = await Order.findOne({
-            _id: orderId,
-            user_id: userId
-        }).populate("user_id", "firstName lastName");
-        
-        if (!order) {
-            return {
-                success: false,
-                message: "Order not found"
-            };
-        }
-        
-        return {
-            success: true,
-            order: order,
-            name: order.user_id ? `${order.user_id.firstName} ${order.user_id.lastName}` : ""
-        };
-        
+        const order = await razorpayInstance.orders.create(options);
+        return order;
     } catch (error) {
-        console.error("Error in getOrderSuccess:", error);
-        return {
-            success: false,
-            message: "Error fetching order"
-        };
+        console.error("Razorpay error:", error);
+        throw new Error("Unable to create Razorpay order");
     }
 };
 
-
-// ======================================================
-// VERIFY PAYMENT
-// ======================================================
+// =====================================================
+// 3. VERIFY RAZORPAY PAYMENT
+// =====================================================
 
 const verifyPayment = async (body, session) => {
-    
     try {
-        const {
-            razorpay_order_id,
-            razorpay_payment_id,
-            razorpay_signature
-        } = body;
+        const razorpayOrderId = body.razorpay_order_id;
+        const razorpayPaymentId = body.razorpay_payment_id;
+        const razorpaySignature = body.razorpay_signature;
         
-        if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+        // Validate payment details
+        if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
             return {
                 success: false,
                 statusCode: 400,
-                message: "Missing payment details"
+                message: "Payment details are missing"
             };
         }
         
-        // Verify signature
+        // Generate signature
         const generatedSignature = crypto
             .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
-            .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+            .update(razorpayOrderId + "|" + razorpayPaymentId)
             .digest("hex");
         
-        if (generatedSignature !== razorpay_signature) {
-            // Clear pending order
-            if (session.pendingOrder) {
-                delete session.pendingOrder;
-                delete session.pendingOrderExpiry;
-            }
+        // Verify signature
+        if (generatedSignature !== razorpaySignature) {
+            delete session.pendingOrder;
+            delete session.pendingOrderExpiry;
             
             return {
                 success: false,
@@ -831,18 +571,18 @@ const verifyPayment = async (body, session) => {
             };
         }
         
-        // Payment verified - now create the order
+        // Get pending order
         const pendingOrder = session.pendingOrder;
         
         if (!pendingOrder) {
             return {
                 success: false,
                 statusCode: 400,
-                message: "No pending order found. Session may have expired."
+                message: "Pending order not found"
             };
         }
         
-        // Check if session expired
+        // Check expiry
         if (Date.now() > session.pendingOrderExpiry) {
             delete session.pendingOrder;
             delete session.pendingOrderExpiry;
@@ -850,55 +590,48 @@ const verifyPayment = async (body, session) => {
             return {
                 success: false,
                 statusCode: 400,
-                message: "Order session expired. Please try again."
+                message: "Payment session expired"
             };
         }
         
         // Generate order number
         const orderNumber = await generateOrderNumber();
         
-        // Create the order
+        // Create order
         const order = new Order({
             order_number: orderNumber,
             user_id: pendingOrder.userId,
             products: pendingOrder.orderProducts,
-            total: pendingOrder.total,
             subtotal: pendingOrder.subtotal,
             tax: 0,
-            shipping_charge: pendingOrder.shipping_charge,
+            shipping_charge: pendingOrder.shipping,
             coupon_discount: pendingOrder.couponDiscount,
-            applied_coupon_code: pendingOrder.appliedCouponCode,
+            applied_coupon_code: pendingOrder.couponCode,
+            total: pendingOrder.total,
             shipping_address: pendingOrder.shippingAddress,
             payment_method: "RAZORPAY",
-            estimated_delivery_date: pendingOrder.estimatedDelivery,
-            status: "ORDERED",
             payment_status: "COMPLETED",
+            status: "ORDERED",
+            estimated_delivery_date: pendingOrder.estimatedDelivery,
             razorpay: {
-                order_id: razorpay_order_id,
-                payment_id: razorpay_payment_id,
-                signature: razorpay_signature
+                order_id: razorpayOrderId,
+                payment_id: razorpayPaymentId,
+                signature: razorpaySignature
             }
         });
         
         const savedOrder = await order.save();
-        console.log('✅ Order saved:', savedOrder.order_number);
         
         // Reduce stock
-        await ProductVariation.bulkWrite(pendingOrder.stockUpdates);
-        console.log('✅ Stock reduced');
+        await updateStockForOrder(pendingOrder.cartItems);
         
         // Clear cart
-        console.log('🔍 Clearing cart for user:', pendingOrder.userId);
-        const cartDeleteResult = await Cart.deleteMany({ user_id: pendingOrder.userId });
-        console.log(`✅ Cart cleared for user ${pendingOrder.userId}:`, cartDeleteResult.deletedCount, 'items removed');
+        await Cart.deleteMany({ userId: pendingOrder.userId });
         
-        // Update coupon usage
-        await updateCouponUsage(
-            pendingOrder.appliedCouponCode,
-            pendingOrder.userId
-        );
+        // Update coupon
+        await updateCouponUsage(pendingOrder.couponCode, pendingOrder.userId);
         
-        // Clear session data
+        // Clear session
         delete session.pendingOrder;
         delete session.pendingOrderExpiry;
         delete session.appliedCoupon;
@@ -910,60 +643,76 @@ const verifyPayment = async (body, session) => {
             orderNumber: savedOrder.order_number,
             message: "Payment verified and order placed successfully"
         };
-        
     } catch (error) {
-        console.error("Error in verifyPayment:", error);
+        console.error("Payment verification error:", error);
         
-        // Clear pending order on error
-        if (session.pendingOrder) {
-            delete session.pendingOrder;
-            delete session.pendingOrderExpiry;
-        }
+        delete session.pendingOrder;
+        delete session.pendingOrderExpiry;
         
         return {
             success: false,
             statusCode: 500,
-            message: error.message
+            message: "Payment verification failed"
         };
     }
 };
 
-
-// ======================================================
-// GET USER ORDERS
-// ======================================================
+// =====================================================
+// 4. GET USER ORDERS (WITH PAGINATION)
+// =====================================================
 
 const getUserOrders = async (userId, query) => {
-    
     try {
-        const page = parseInt(query.page) || 1;
+        // Fetch user details for navbar
+        const user = await userModel.findById(userId).select('name');
+        const userName = user ? user.name : "";
+        
+        // Get cart and wishlist counts for navbar
+        const Cart = require("../../models/cartModel");
+        const Wishlist = require("../../models/wishlistModel");
+        
+        const cart = await Cart.findOne({ userId: userId });
+        const cartCount = (cart && cart.items) ? cart.items.length : 0;
+        
+        const wishlist = await Wishlist.findOne({ userId: userId });
+        const wishlistCount = (wishlist && wishlist.items) ? wishlist.items.length : 0;
+        
+        // Parse query parameters (clean like category service)
+        const search = query.search ? query.search.trim() : "";
+        const status = query.status || "";
+        const dateFilter = query.dateFilter || "";
+        const page = Math.max(parseInt(query.page) || 1, 1);
         const limit = parseInt(query.limit) || 10;
         const skip = (page - 1) * limit;
-        
-        const searchQuery = query.search || "";
-        const statusFilter = query.status || "";
-        const dateFilter = query.dateFilter || "";
         
         // Build filter
         const filter = { user_id: userId };
         
-        if (searchQuery) {
+        // Search using regex (like category service)
+        if (search) {
+            const searchRegex = { $regex: search, $options: "i" };
             filter.$or = [
-                { order_number: { $regex: searchQuery, $options: "i" } },
-                { "products.name": { $regex: searchQuery, $options: "i" } }
+                { order_number: searchRegex },
+                { "products.name": searchRegex }
             ];
         }
         
-        if (statusFilter) {
-            filter.status = statusFilter;
+        // Status filter
+        if (status) {
+            filter.status = status;
         }
         
+        // Date filter
         if (dateFilter) {
             const days = parseInt(dateFilter);
-            const dateFrom = new Date();
-            dateFrom.setDate(dateFrom.getDate() - days);
-            filter.createdAt = { $gte: dateFrom };
+            const date = new Date();
+            date.setDate(date.getDate() - days);
+            filter.createdAt = { $gte: date };
         }
+        
+        // Get total count first
+        const totalOrders = await Order.countDocuments(filter);
+        const totalPages = Math.ceil(totalOrders / limit) || 1;
         
         // Get orders
         const orders = await Order.find(filter)
@@ -971,32 +720,26 @@ const getUserOrders = async (userId, query) => {
             .skip(skip)
             .limit(limit);
         
-        const totalOrders = await Order.countDocuments(filter);
-        const totalPages = Math.ceil(totalOrders / limit);
-        const hasPrevPage = page > 1;
-        const hasNextPage = page < totalPages;
-        const prevPage = page - 1;
-        const nextPage = page + 1;
-        
         return {
             success: true,
             orders: orders,
             currentPage: page,
             totalPages: totalPages,
             totalOrders: totalOrders,
-            hasPrevPage: hasPrevPage,
-            hasNextPage: hasNextPage,
-            prevPage: prevPage,
-            nextPage: nextPage,
-            search: searchQuery,
-            status: statusFilter,
+            hasPrevPage: page > 1,
+            hasNextPage: page < totalPages,
+            prevPage: page - 1,
+            nextPage: page + 1,
+            search: search,
+            status: status,
             dateFilter: dateFilter,
-            name: "",
+            name: userName,
+            cartCount: cartCount,
+            wishlistCount: wishlistCount,
             formatDate: formatDate
         };
-        
     } catch (error) {
-        console.error("Error in getUserOrders:", error);
+        console.error("Get orders error:", error);
         
         return {
             success: false,
@@ -1012,18 +755,18 @@ const getUserOrders = async (userId, query) => {
             status: "",
             dateFilter: "",
             name: "",
+            cartCount: 0,
+            wishlistCount: 0,
             formatDate: formatDate
         };
     }
 };
 
-
-// ======================================================
-// GET ORDER DETAILS
-// ======================================================
+// =====================================================
+// 5. GET ORDER DETAILS
+// =====================================================
 
 const getOrderDetails = async (orderId, userId) => {
-    
     try {
         const order = await Order.findOne({
             _id: orderId,
@@ -1033,40 +776,45 @@ const getOrderDetails = async (orderId, userId) => {
         if (!order) {
             return {
                 success: false,
-                message: "Order not found"
+                message: MESSAGES.ORDER_NOT_FOUND
             };
+        }
+        
+        let name = "";
+        if (order.user_id) {
+            name = order.user_id.firstName + " " + order.user_id.lastName;
         }
         
         return {
             success: true,
             data: {
                 order: order,
-                name: order.user_id ? `${order.user_id.firstName} ${order.user_id.lastName}` : "",
+                name: name,
                 formatDate: formatDate,
                 formatDateTime: formatDateTime
             }
         };
-        
     } catch (error) {
-        console.error("Error in getOrderDetails:", error);
+        console.error("Get order details error:", error);
         
         return {
             success: false,
-            message: "Error fetching order details"
+            message: "Unable to get order details"
         };
     }
 };
 
-
-// ======================================================
-// CANCEL ORDER
-// ======================================================
+// =====================================================
+// 6. CANCEL ORDER
+// =====================================================
 
 const cancelOrder = async (orderId, userId, body) => {
-    
     try {
-        const { reason } = body;
+        const reason = body.reason || "Cancelled by customer";
+        const comments = body.comments || "";
+        const productId = body.productId;
         
+        // Find order
         const order = await Order.findOne({
             _id: orderId,
             user_id: userId
@@ -1076,16 +824,16 @@ const cancelOrder = async (orderId, userId, body) => {
             return {
                 success: false,
                 statusCode: 404,
-                message: "Order not found"
+                message: MESSAGES.ORDER_NOT_FOUND
             };
         }
         
-        // Check if order can be cancelled
+        // Validate order status
         if (order.status === "CANCELLED") {
             return {
                 success: false,
                 statusCode: 400,
-                message: "This order has already been cancelled"
+                message: "Order already cancelled"
             };
         }
         
@@ -1093,57 +841,135 @@ const cancelOrder = async (orderId, userId, body) => {
             return {
                 success: false,
                 statusCode: 400,
-                message: "Cannot cancel a delivered order. Please request a return instead."
+                message: "Delivered order cannot be cancelled"
             };
         }
         
-        // Update order status
+        // ==================================================
+        // CANCEL SINGLE PRODUCT
+        // ==================================================
+        
+        if (productId) {
+            const product = order.products.id(productId);
+            
+            if (!product) {
+                return {
+                    success: false,
+                    statusCode: 404,
+                    message: "Product not found in order"
+                };
+            }
+            
+            // Validate product status
+            if (product.status === "CANCELLED") {
+                return {
+                    success: false,
+                    statusCode: 400,
+                    message: "Product already cancelled"
+                };
+            }
+            
+            if (product.status === "DELIVERED") {
+                return {
+                    success: false,
+                    statusCode: 400,
+                    message: "Delivered product cannot be cancelled"
+                };
+            }
+            
+            if (product.status !== "ORDERED") {
+                return {
+                    success: false,
+                    statusCode: 400,
+                    message: "This product cannot be cancelled now"
+                };
+            }
+            
+            // Cancel product
+            product.status = "CANCELLED";
+            product.cancellation_reason = reason;
+            product.cancellation_comments = comments;
+            product.cancelled_at = new Date();
+            
+            // Calculate refund
+            const refundAmount = calculateProductRefund(product);
+            
+            // Restore stock
+            await restoreStock(product);
+            
+            // Check if all products cancelled
+            let allCancelled = true;
+            for (const item of order.products) {
+                if (item.status !== "CANCELLED") {
+                    allCancelled = false;
+                    break;
+                }
+            }
+            
+            if (allCancelled) {
+                order.status = "CANCELLED";
+                order.cancelled_at = new Date();
+            }
+            
+            await order.save();
+            
+            // Process refund if payment completed
+            if (order.payment_status === "COMPLETED") {
+                await addRefundToWallet(userId, refundAmount, order.order_number, order._id);
+            }
+            
+            return {
+                success: true,
+                statusCode: 200,
+                message: "Product cancelled successfully",
+                refundAmount: refundAmount,
+                paymentCompleted: order.payment_status === "COMPLETED"
+            };
+        }
+        
+        // ==================================================
+        // CANCEL FULL ORDER
+        // ==================================================
+        
+        let refundAmount = 0;
+        
+        for (const product of order.products) {
+            if (product.status === "CANCELLED") {
+                continue;
+            }
+            
+            product.status = "CANCELLED";
+            product.cancellation_reason = reason;
+            product.cancellation_comments = comments;
+            product.cancelled_at = new Date();
+            
+            // Calculate refund
+            refundAmount += calculateProductRefund(product);
+            
+            // Restore stock
+            await restoreStock(product);
+        }
+        
         order.status = "CANCELLED";
         order.cancelled_at = new Date();
-        order.cancellation_reason = reason || "Cancelled by customer";
+        order.cancellation_reason = reason;
         
         await order.save();
         
-        // Restore stock for all products
-        const stockUpdates = order.products.map(product => ({
-            updateOne: {
-                filter: { _id: product.variation },
-                update: { $inc: { stock_quantity: product.quantity } }
-            }
-        }));
-        
-        await ProductVariation.bulkWrite(stockUpdates);
-        
-        // Refund if payment was completed
+        // Process refund if payment completed
         if (order.payment_status === "COMPLETED") {
-            
-            if (order.payment_method === "WALLET" || order.payment_method === "RAZORPAY") {
-                // Refund to wallet
-                const user = await userModel.findById(userId);
-                
-                if (user) {
-                    user.wallet = (user.wallet || 0) + order.total;
-                    await user.save();
-                    
-                    // Create wallet transaction
-                    await WalletTransaction.create({
-                        user_id: userId,
-                        amount: order.total,
-                        type: "credit",
-                        description: `Refund for cancelled Order #${order.order_number}`
-                    });
-                }
-            }
+            await addRefundToWallet(userId, refundAmount, order.order_number, order._id);
         }
         
         return {
             success: true,
             statusCode: 200,
-            message: "Order cancelled successfully"
+            message: "Order cancelled successfully",
+            refundAmount: refundAmount,
+            paymentCompleted: order.payment_status === "COMPLETED"
         };
-        
     } catch (error) {
-        console.error("Error in cancelOrder:", error);
+        console.error("Cancel order error:", error);
         
         return {
             success: false,
@@ -1153,24 +979,27 @@ const cancelOrder = async (orderId, userId, body) => {
     }
 };
 
-
-// ======================================================
-// REQUEST RETURN
-// ======================================================
+// =====================================================
+// 7. REQUEST RETURN
+// =====================================================
 
 const requestReturn = async (userId, body) => {
-    
     try {
-        const { orderId, productId, reason, comments } = body;
+        const orderId = body.orderId;
+        const productId = body.productId;
+        const reason = body.reason;
+        const comments = body.comments || "";
         
+        // Validate required fields
         if (!orderId || !productId || !reason) {
             return {
                 success: false,
                 statusCode: 400,
-                message: "Missing required fields"
+                message: "Order, product and reason are required"
             };
         }
         
+        // Find order
         const order = await Order.findOne({
             _id: orderId,
             user_id: userId
@@ -1180,22 +1009,30 @@ const requestReturn = async (userId, body) => {
             return {
                 success: false,
                 statusCode: 404,
-                message: "Order not found"
+                message: MESSAGES.ORDER_NOT_FOUND
             };
         }
         
-        // Find product in order
+        // Find product
         const product = order.products.id(productId);
         
         if (!product) {
             return {
                 success: false,
                 statusCode: 404,
-                message: "Product not found in order"
+                message: "Product not found"
             };
         }
         
-        // Check if product is delivered
+        // Validate product status
+        if (product.status === "RETURN_REQUESTED") {
+            return {
+                success: false,
+                statusCode: 400,
+                message: "Return already requested"
+            };
+        }
+        
         if (product.status !== "DELIVERED") {
             return {
                 success: false,
@@ -1204,20 +1041,11 @@ const requestReturn = async (userId, body) => {
             };
         }
         
-        // Check if already requested
-        if (product.status === "RETURN_REQUESTED") {
-            return {
-                success: false,
-                statusCode: 400,
-                message: "Return already requested for this product"
-            };
-        }
-        
-        // Update product status
+        // Create return request
         product.status = "RETURN_REQUESTED";
         product.return_details = {
             reason: reason,
-            comments: comments || "",
+            comments: comments,
             requested_at: new Date(),
             status: "PENDING"
         };
@@ -1229,9 +1057,8 @@ const requestReturn = async (userId, body) => {
             statusCode: 200,
             message: "Return request submitted successfully"
         };
-        
     } catch (error) {
-        console.error("Error in requestReturn:", error);
+        console.error("Return request error:", error);
         
         return {
             success: false,
@@ -1241,112 +1068,137 @@ const requestReturn = async (userId, body) => {
     }
 };
 
+// =====================================================
+// 8. ORDER SUCCESS
+// =====================================================
 
-// ======================================================
-// DOWNLOAD INVOICE
-// ======================================================
-
-const downloadInvoice = async (orderId, userId, res) => {
-    
+const getOrderSuccess = async (orderId, userId) => {
     try {
         const order = await Order.findOne({
             _id: orderId,
             user_id: userId
-        }).populate("user_id", "firstName lastName email");
+        }).populate("user_id", "firstName lastName");
         
         if (!order) {
-            throw new Error("Order not found");
+            return {
+                success: false,
+                message: MESSAGES.ORDER_NOT_FOUND
+            };
         }
         
-        // TODO: Implement PDF generation with pdfkit
-        // For now, send a simple text response
-        res.setHeader("Content-Type", "text/plain");
-        res.setHeader("Content-Disposition", `attachment; filename=invoice-${order.order_number}.txt`);
-        
-        let invoiceText = `INVOICE - NextStep\n`;
-        invoiceText += `=================================\n\n`;
-        invoiceText += `Order Number: ${order.order_number}\n`;
-        invoiceText += `Order Date: ${formatDate(order.createdAt)}\n`;
-        invoiceText += `Customer: ${order.user_id.firstName} ${order.user_id.lastName}\n`;
-        invoiceText += `Email: ${order.user_id.email}\n\n`;
-        invoiceText += `Shipping Address:\n`;
-        invoiceText += `${order.shipping_address.name}\n`;
-        invoiceText += `${order.shipping_address.house_number}, ${order.shipping_address.locality}\n`;
-        invoiceText += `${order.shipping_address.city}, ${order.shipping_address.state} - ${order.shipping_address.pincode}\n`;
-        invoiceText += `Phone: ${order.shipping_address.phone_number}\n\n`;
-        invoiceText += `=================================\n`;
-        invoiceText += `PRODUCTS:\n`;
-        invoiceText += `=================================\n\n`;
-        
-        order.products.forEach((product, index) => {
-            invoiceText += `${index + 1}. ${product.name}\n`;
-            invoiceText += `   Quantity: ${product.quantity}\n`;
-            invoiceText += `   Price: ₹${product.price} each\n`;
-            invoiceText += `   Total: ₹${product.price * product.quantity}\n\n`;
-        });
-        
-        invoiceText += `=================================\n`;
-        invoiceText += `SUMMARY:\n`;
-        invoiceText += `=================================\n`;
-        invoiceText += `Subtotal: ₹${order.subtotal}\n`;
-        invoiceText += `Shipping: ₹${order.shipping_charge}\n`;
-        
-        if (order.coupon_discount > 0) {
-            invoiceText += `Coupon Discount: -₹${order.coupon_discount}\n`;
-        }
-        
-        invoiceText += `Total: ₹${order.total}\n\n`;
-        invoiceText += `Payment Method: ${order.payment_method}\n`;
-        invoiceText += `Payment Status: ${order.payment_status}\n`;
-        
-        res.send(invoiceText);
-        
-    } catch (error) {
-        console.error("Error in downloadInvoice:", error);
-        throw error;
-    }
-};
-
-
-// ======================================================
-// HANDLE PAYMENT CANCELLATION
-// ======================================================
-
-const handlePaymentCancellation = async (session) => {
-    
-    try {
-        // Clear pending order from session
-        if (session.pendingOrder) {
-            delete session.pendingOrder;
-            delete session.pendingOrderExpiry;
+        let name = "";
+        if (order.user_id) {
+            name = order.user_id.firstName + " " + order.user_id.lastName;
         }
         
         return {
             success: true,
-            message: "Payment cancelled successfully"
+            order: order,
+            name: name
         };
-        
     } catch (error) {
-        console.error("Error in handlePaymentCancellation:", error);
+        console.error("Order success error:", error);
         
         return {
             success: false,
-            message: "Error handling payment cancellation"
+            message: "Unable to get order"
         };
     }
 };
 
+// =====================================================
+// 9. ORDER FAILURE
+// =====================================================
+
+const getOrderFailure = async (session) => {
+    if (session.pendingOrder) {
+        delete session.pendingOrder;
+        delete session.pendingOrderExpiry;
+    }
+    
+    return {
+        success: true,
+        order: {
+            _id: null,
+            orderNumber: "N/A",
+            total: 0,
+            paymentDetails: {
+                method: "RAZORPAY",
+                status: "FAILED"
+            },
+            failureReason: "Payment cancelled or failed"
+        },
+        name: ""
+    };
+};
+
+// =====================================================
+// 10. PAYMENT CANCELLATION
+// =====================================================
+
+const handlePaymentCancellation = async (session) => {
+    if (session.pendingOrder) {
+        delete session.pendingOrder;
+        delete session.pendingOrderExpiry;
+    }
+    
+    return {
+        success: true,
+        message: "Payment cancelled successfully"
+    };
+};
+
+// =====================================================
+// 11. DOWNLOAD INVOICE
+// =====================================================
+
+const downloadInvoice = async (orderId, userId) => {
+    const { generateInvoicePDF } = require('../../utils/invoiceGenerator');
+    
+    const order = await Order.findOne({
+        _id: orderId,
+        user_id: userId
+    }).populate("user_id", "firstName lastName email");
+    
+    if (!order) {
+        return {
+            success: false,
+            message: MESSAGES.ORDER_NOT_FOUND
+        };
+    }
+    
+    try {
+        const pdfBuffer = await generateInvoicePDF(order);
+        
+        return {
+            success: true,
+            invoice: pdfBuffer,
+            fileName: `Invoice-${order.order_number}.pdf`,
+            contentType: 'application/pdf'
+        };
+    } catch (error) {
+        console.error('Invoice generation error:', error);
+        return {
+            success: false,
+            message: 'Failed to generate invoice'
+        };
+    }
+};
+
+// =====================================================
+// EXPORT ALL FUNCTIONS
+// =====================================================
 
 module.exports = {
     placeOrder,
     createRazorpayOrder,
-    getOrderFailure,
-    getOrderSuccess,
     verifyPayment,
     getUserOrders,
     getOrderDetails,
     cancelOrder,
     requestReturn,
-    downloadInvoice,
-    handlePaymentCancellation
+    getOrderSuccess,
+    getOrderFailure,
+    handlePaymentCancellation,
+    downloadInvoice
 };

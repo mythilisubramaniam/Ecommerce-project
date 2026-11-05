@@ -16,4 +16,8 @@ router.post("/remove", validateCartInput, cartController.removeItem);
 router.delete("/remove", cartController.removeItemLegacy); // For existing cart.ejs
 router.post("/clear", cartController.clearCart);
 
+// Coupon endpoints
+router.post("/apply-coupon", cartController.applyCoupon);
+router.post("/remove-coupon", cartController.removeCoupon);
+
 module.exports = router;

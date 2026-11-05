@@ -147,10 +147,39 @@ main {
       background: #000;
       color: #fff;
     }
+    .add-to-cart-btn:hover {
+      background: #333;
+    }
     .remove-wishlist-btn {
       background: transparent;
       color: #000;
       border: 1px solid #000 !important;
+    }
+    .variant-selector {
+      margin: 10px 0;
+    }
+    .variant-selector label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 5px;
+      display: block;
+    }
+    .variant-selector select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+    .stock-info {
+      font-size: 0.85rem;
+      margin-top: 5px;
+    }
+    .stock-info.in-stock {
+      color: #28a745;
+    }
+    .stock-info.out-of-stock {
+      color: #dc3545;
     }
     .empty-wishlist {
       text-align: center;
@@ -297,11 +326,39 @@ main {
                     <strong>₹<%= item.price.toLocaleString() %></strong>
                   <% } %>
                 </div>
+                
+                <% if (item.inStock && item.variants && item.variants.length > 0) { %>
+                  <p class="text-info mb-2"><small><i class="fas fa-info-circle"></i> Please select color and size to add to cart</small></p>
+                  <div class="variant-selector">
+                    <label>Color:</label>
+                    <select class="variant-select" data-product-id="<%= item._id %>">
+                      <option value="">Select Color</option>
+                      <% item.variants.forEach(variant => { %>
+                        <option value="<%= variant._id %>" data-variant='<%= JSON.stringify(variant) %>'>
+                          <%= variant.color %> - ₹<%= variant.salePrice.toLocaleString() %>
+                        </option>
+                      <% }); %>
+                    </select>
+                  </div>
+                  
+                  <div class="variant-selector size-selector-container" style="display: none;">
+                    <label>Size:</label>
+                    <select class="size-select">
+                      <option value="">Select Size</option>
+                    </select>
+                    <div class="stock-info"></div>
+                  </div>
+                <% } %>
+                
                 <div class="wishlist-item-actions">
                   <% if (!item.inStock) { %>
                     <button class="add-to-cart-btn btn btn-secondary" disabled>Out of Stock</button>
                   <% } else { %>
-                    <a href="/products/<%= item._id %>" class="add-to-cart-btn btn btn-primary">View Product</a>
+                    <button class="add-to-cart-btn btn btn-primary" 
+                            data-product-id="<%= item._id %>" 
+                            disabled>
+                      <i class="fas fa-shopping-cart"></i> Add to Cart
+                    </button>
                   <% } %>
                   <button class="remove-wishlist-btn btn btn-outline-danger" data-product-id="<%= item._id %>">
                     <i class="fas fa-trash-alt"></i> Remove
@@ -417,6 +474,190 @@ main {
           }
         });
       }
+    </script>
+    
+    <script>
+      // Variant and Size Selection Logic
+      document.querySelectorAll('.variant-select').forEach(select => {
+        select.addEventListener('change', function() {
+          const productId = this.dataset.productId;
+          const wishlistItem = this.closest('.wishlist-item');
+          const sizeContainer = wishlistItem.querySelector('.size-selector-container');
+          const sizeSelect = wishlistItem.querySelector('.size-select');
+          const stockInfo = wishlistItem.querySelector('.stock-info');
+          const addToCartBtn = wishlistItem.querySelector('.add-to-cart-btn');
+          
+          if (!this.value) {
+            sizeContainer.style.display = 'none';
+            addToCartBtn.disabled = true;
+            return;
+          }
+          
+          // Get variant data
+          const selectedOption = this.options[this.selectedIndex];
+          const variantData = JSON.parse(selectedOption.dataset.variant);
+          
+          // Populate sizes
+          sizeSelect.innerHTML = '<option value="">Select Size</option>';
+          
+          if (variantData.sizes && variantData.sizes.length > 0) {
+            variantData.sizes.forEach(sizeItem => {
+              const option = document.createElement('option');
+              option.value = sizeItem.size;
+              option.textContent = `${sizeItem.size} ${sizeItem.available ? `(${sizeItem.stock} available)` : '(Out of stock)'}`;
+              option.disabled = !sizeItem.available;
+              option.dataset.stock = sizeItem.stock;
+              sizeSelect.appendChild(option);
+            });
+            
+            sizeContainer.style.display = 'block';
+          } else {
+            sizeContainer.style.display = 'none';
+          }
+          
+          // Store variant ID on button
+          addToCartBtn.dataset.variantId = variantData._id;
+          console.log('Variant selected:', variantData._id, 'for product:', productId);
+        });
+      });
+      
+      // Size selection
+      document.querySelectorAll('.size-select').forEach(select => {
+        select.addEventListener('change', function() {
+          const wishlistItem = this.closest('.wishlist-item');
+          const stockInfo = wishlistItem.querySelector('.stock-info');
+          const addToCartBtn = wishlistItem.querySelector('.add-to-cart-btn');
+          
+          if (!this.value) {
+            stockInfo.textContent = '';
+            stockInfo.className = 'stock-info';
+            addToCartBtn.disabled = true;
+            return;
+          }
+          
+          const selectedOption = this.options[this.selectedIndex];
+          const stock = parseInt(selectedOption.dataset.stock || 0);
+          
+          if (stock > 0) {
+            stockInfo.textContent = `✓ ${stock} items in stock`;
+            stockInfo.className = 'stock-info in-stock';
+            addToCartBtn.disabled = false;
+            addToCartBtn.dataset.size = this.value;
+            console.log('Size selected:', this.value, 'Stock:', stock);
+          } else {
+            stockInfo.textContent = '✗ Out of stock';
+            stockInfo.className = 'stock-info out-of-stock';
+            addToCartBtn.disabled = true;
+          }
+        });
+      });
+      
+      // Add to Cart functionality
+      document.querySelectorAll('.add-to-cart-btn').forEach(btn => {
+        btn.addEventListener('click', async function() {
+          const productId = this.dataset.productId;
+          const variantId = this.dataset.variantId;
+          const size = this.dataset.size;
+          
+          // Debug log
+          console.log('Add to Cart clicked:', { productId, variantId, size });
+          console.log('Button datasets:', this.dataset);
+          
+          if (!productId) {
+            Swal.fire({
+              icon: 'error',
+              title: 'Error',
+              text: 'Product ID is missing. Please refresh the page.'
+            });
+            return;
+          }
+          
+          if (!variantId || !size) {
+            Swal.fire({
+              icon: 'warning',
+              title: 'Selection Required',
+              text: 'Please select color and size before adding to cart'
+            });
+            return;
+          }
+          
+          console.log('Sending request to /wishlist/move-to-cart with:', { productId, variantId, size });
+          
+          // Disable button and show loading
+          this.disabled = true;
+          const originalText = this.innerHTML;
+          this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+          
+          try {
+            const response = await fetch('/wishlist/move-to-cart', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify({
+                productId,
+                variantId,
+                size
+              })
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+              await Swal.fire({
+                icon: 'success',
+                title: 'Added to Cart!',
+                text: data.message || 'Product moved to cart successfully',
+                timer: 2000,
+                showConfirmButton: false
+              });
+              
+              // Remove item from wishlist display
+              this.closest('.wishlist-item').remove();
+              
+              // Update counts
+              const countElem = document.querySelector('.wishlist-header p');
+              if (countElem) {
+                const match = countElem.textContent.match(/(\d+)/);
+                if (match) {
+                  let count = parseInt(match[1]);
+                  if (count > 0) count--;
+                  countElem.textContent = count + ' items saved for later';
+                }
+              }
+              
+              // Update navbar counts
+              if (window.updateNavbarCounts) {
+                window.updateNavbarCounts();
+              }
+              
+              // Reload if empty
+              if (document.querySelectorAll('.wishlist-item').length === 0) {
+                location.reload();
+              }
+            } else {
+              this.disabled = false;
+              this.innerHTML = originalText;
+              
+              Swal.fire({
+                icon: 'error',
+                title: 'Cannot Add to Cart',
+                text: data.message || 'Failed to add product to cart'
+              });
+            }
+          } catch (error) {
+            this.disabled = false;
+            this.innerHTML = originalText;
+            
+            Swal.fire({
+              icon: 'error',
+              title: 'Error',
+              text: 'Network error. Please try again.'
+            });
+          }
+        });
+      });
     </script>
   </main>
   <%- include('../partials/footer') %>

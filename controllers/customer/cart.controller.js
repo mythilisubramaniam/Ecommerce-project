@@ -1,3 +1,368 @@
+
+// const cartService = require("../../services/customer/cartService");
+// const { getNavbarCounts } = require("../../utils/navbarHelper");
+
+// // Convert service errors into HTTP responses
+// const sendCartError = (res, error) => {
+//     console.error("Cart error:", error.message);
+
+//     const errorMessages = {
+//         PRODUCT_UNAVAILABLE: "Product is not available",
+//         VARIANT_UNAVAILABLE: "Product variant is not available",
+//         OUT_OF_STOCK: "Insufficient stock available",
+//         INVALID_QUANTITY: "Quantity must be between 1 and 10",
+//         CART_NOT_FOUND: "Cart not found",
+//         CART_ITEM_NOT_FOUND: "Cart item not found"
+//     };
+
+//     const message =
+//         errorMessages[error.message] || "Unable to process cart request";
+
+//     const statusCode =
+//         error.message === "CART_NOT_FOUND" ||
+//         error.message === "CART_ITEM_NOT_FOUND"
+//             ? 404
+//             : 400;
+
+//     return res.status(statusCode).json({
+//         success: false,
+//         message
+//     });
+// };
+
+// // Add product to cart
+// const addToCart = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login to add items to cart",
+//                 redirect: "/user/login"
+//             });
+//         }
+
+//         const { productId, variantId, size } = req.body;
+//         const quantity = Number(req.body.quantity ?? 1);
+
+//         if (!productId || !variantId || !size) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Product, variant and size are required"
+//             });
+//         }
+
+//         const result = await cartService.addToCart(
+//             req.session.userId,
+//             {
+//                 productId,
+//                 variantId,
+//                 size,
+//                 quantity
+//             }
+//         );
+
+//         return res.json({
+//             success: true,
+//             message: "Product added to cart successfully",
+//             removedFromWishlist: result.removedFromWishlist
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Display cart page
+// const viewCart = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.redirect("/user/login");
+//         }
+
+//         const cart = await cartService.getCart(req.session.userId);
+//         const navbarCounts = await getNavbarCounts(req.session.userId);
+
+//         return res.render("user/cart", {
+//             cart: cart.items,
+//             totalAmount: cart.totalAmount,
+//             totalItems: cart.totalItems,
+//             cartCount: navbarCounts.cartCount,
+//             wishlistCount: navbarCounts.wishlistCount,
+//             name: req.session.userId
+//         });
+
+//     } catch (error) {
+//         console.error("View cart error:", error);
+
+//         return res.status(500).send("Unable to load cart");
+//     }
+// };
+
+// // Update item quantity
+// const updateQuantity = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login first",
+//                 redirect: "/user/login"
+//             });
+//         }
+
+//         const { productId, variantId, size } = req.body;
+//         const quantity = Number(req.body.quantity);
+
+//         if (!productId || !variantId || !size) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Product, variant and size are required"
+//             });
+//         }
+
+//         await cartService.updateQuantity(
+//             req.session.userId,
+//             {
+//                 productId,
+//                 variantId,
+//                 size,
+//                 quantity
+//             }
+//         );
+
+//         return res.json({
+//             success: true,
+//             message: "Cart quantity updated successfully"
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Remove item
+// const removeItem = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login first",
+//                 redirect: "/user/login"
+//             });
+//         }
+
+//         const { productId, variantId, size } = req.body;
+
+//         if (!productId || !variantId || !size) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Product, variant and size are required"
+//             });
+//         }
+
+//         await cartService.removeItem(
+//             req.session.userId,
+//             {
+//                 productId,
+//                 variantId,
+//                 size
+//             }
+//         );
+
+//         return res.json({
+//             success: true,
+//             message: "Product removed from cart"
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Clear cart
+// const clearCart = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login first",
+//                 redirect: "/user/login"
+//             });
+//         }
+
+//         await cartService.clearCart(req.session.userId);
+
+//         return res.json({
+//             success: true,
+//             message: "Cart cleared successfully"
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Get cart count
+// const getCartCount = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.json({
+//                 success: true,
+//                 count: 0
+//             });
+//         }
+
+//         const cart = await cartService.getCart(req.session.userId);
+
+//         return res.json({
+//             success: true,
+//             count: cart.totalItems
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Get cart total
+// const getCartTotal = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.json({
+//                 success: true,
+//                 total: 0
+//             });
+//         }
+
+//         const cart = await cartService.getCart(req.session.userId);
+
+//         return res.json({
+//             success: true,
+//             total: cart.totalAmount
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Read cart item ID from older cart.ejs requests
+// const getLegacyCartItem = (req) => {
+//     const cartItemId =
+//         req.body.cartItemId ||
+//         req.body.itemId ||
+//         req.body.id;
+
+//     if (cartItemId) {
+//         const parts = cartItemId.split("_");
+
+//         if (parts.length >= 3) {
+//             return {
+//                 productId: parts[0],
+//                 variantId: parts[1],
+//                 size: parts.slice(2).join("_")
+//             };
+//         }
+//     }
+
+//     return {
+//         productId: req.body.productId,
+//         variantId: req.body.variantId,
+//         size: req.body.size
+//     };
+// };
+
+// // Legacy update quantity route
+// const updateQuantityLegacy = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login first"
+//             });
+//         }
+
+//         const { productId, variantId, size } = getLegacyCartItem(req);
+//         const quantity = Number(req.body.quantity);
+
+//         if (!productId || !variantId || !size) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Invalid cart item details"
+//             });
+//         }
+
+//         await cartService.updateQuantity(
+//             req.session.userId,
+//             {
+//                 productId,
+//                 variantId,
+//                 size,
+//                 quantity
+//             }
+//         );
+
+//         return res.json({
+//             success: true,
+//             message: "Cart quantity updated successfully"
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// // Legacy remove item route
+// const removeItemLegacy = async (req, res) => {
+//     try {
+//         if (!req.session.userId) {
+//             return res.status(401).json({
+//                 success: false,
+//                 message: "Please login first"
+//             });
+//         }
+
+//         const { productId, variantId, size } = getLegacyCartItem(req);
+
+//         if (!productId || !variantId || !size) {
+//             return res.status(400).json({
+//                 success: false,
+//                 message: "Invalid cart item details"
+//             });
+//         }
+
+//         await cartService.removeItem(
+//             req.session.userId,
+//             {
+//                 productId,
+//                 variantId,
+//                 size
+//             }
+//         );
+
+//         return res.json({
+//             success: true,
+//             message: "Product removed from cart"
+//         });
+
+//     } catch (error) {
+//         return sendCartError(res, error);
+//     }
+// };
+
+// module.exports = {
+//     addToCart,
+//     viewCart,
+//     updateQuantity,
+//     removeItem,
+//     clearCart,
+//     getCartCount,
+//     getCartTotal,
+//     updateQuantityLegacy,
+//     removeItemLegacy
+// };
+
+
+
 const cartService = require("../../services/customer/cartService");
 const { getNavbarCounts } = require("../../utils/navbarHelper");
 
@@ -454,22 +819,34 @@ const getCartTotal = async (req, res) => {
                 success: true, 
                 subtotal: 0, 
                 shipping: 0, 
+                couponDiscount: 0,
                 total: 0,
                 items: 0
             });
         }
 
-        const cart = await cartService.getCart(req.session.userId);
-        const subtotal = cart.totalAmount || 0;
-        const shipping = subtotal >= 500 ? 0 : 50;
-        const total = subtotal + shipping;
+        // Use calculateCartTotals which includes offers and coupons
+        const { calculateCartTotals } = require('../../utils/cartCalculator');
+        const cartData = await calculateCartTotals(req.session.userId, req.session);
+
+        if (!cartData.success) {
+            return res.json({ 
+                success: true, 
+                subtotal: 0, 
+                shipping: 0, 
+                couponDiscount: 0,
+                total: 0,
+                items: 0
+            });
+        }
 
         return res.json({ 
             success: true, 
-            subtotal,
-            shipping,
-            total,
-            items: cart.totalItems || 0
+            subtotal: cartData.subtotal,
+            shipping: cartData.shipping,
+            couponDiscount: cartData.couponDiscount,
+            total: cartData.total,
+            items: cartData.items.length
         });
     } catch (err) {
         console.error("getCartTotal error:", err.message);
@@ -477,11 +854,31 @@ const getCartTotal = async (req, res) => {
             success: true, 
             subtotal: 0, 
             shipping: 0, 
+            couponDiscount: 0,
             total: 0,
             items: 0
         });
     }
 };
+
+// =====================================================
+// COUPON OPERATIONS
+// =====================================================
+
+const couponController = require("../../controllers/customer/coupon.controller");
+
+/**
+ * Apply coupon to cart
+ * POST /cart/apply-coupon
+ */
+const applyCoupon = couponController.applyCoupon;
+
+/**
+ * Remove coupon from cart
+ * POST /cart/remove-coupon
+ */
+const removeCoupon = couponController.removeCoupon;
+
 
 module.exports = {
     addToCart,
@@ -492,5 +889,7 @@ module.exports = {
     updateQuantityLegacy,
     removeItemLegacy,
     getCartCount,
-    getCartTotal
+    getCartTotal,
+    applyCoupon,
+    removeCoupon
 };

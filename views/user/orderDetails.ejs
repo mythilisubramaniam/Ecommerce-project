@@ -568,7 +568,7 @@
         <div class="card">
           <div class="card-header d-flex justify-content-between align-items-center">
             <div class="d-flex align-items-center">
-              <a href="/user/orders" class="btn btn-outline-secondary btn-sm me-3">
+              <a href="/order/my-orders" class="btn btn-outline-secondary btn-sm me-3">
                 <i class="fas fa-arrow-left me-1"></i> Back to Orders
               </a>
               <h4 class="mb-0">Order #<%= order.order_number %></h4>
@@ -670,8 +670,9 @@
 
   <% } else if (item.status === 'ORDERED' || (order.status === 'ORDERED' && !item.status)) { %>
     <button class="btn btn-danger btn-sm"
-            onclick="cancelProduct('<%= order._id %>', '<%= item._id %>')">
-      Cancel Item
+            onclick="cancelProduct('<%= order._id %>', '<%= item._id %>')"
+            style="white-space: nowrap;">
+      <i class="fas fa-times-circle me-1"></i> Cancel Item
     </button>
 
   <% } else if (item.status === 'RETURN_REQUESTED') { %>
@@ -1084,9 +1085,17 @@
         
         const data = await response.json();
         if (data.success) {
+          // Check if refund is applicable (payment was completed)
+          const hasRefund = data.refundAmount && data.refundAmount > 0 && data.paymentCompleted;
+          
+          let message = 'Your order has been cancelled successfully.';
+          if (hasRefund) {
+            message += `\n\nRefund Amount: ₹${data.refundAmount}\nThe amount will be credited to your wallet within 24 hours.`;
+          }
+          
           await Swal.fire({
             title: 'Order Cancelled',
-            text: 'Your order has been cancelled successfully',
+            text: message,
             icon: 'success',
             confirmButtonColor: '#28a745'
           });
@@ -1194,48 +1203,137 @@
   </script>
   <script>
 async function cancelProduct(orderId, itemId) {
-
-  const { value: reason } = await Swal.fire({
-    title: "Cancel This Product?",
-    input: "textarea",
-    inputPlaceholder: "Enter cancellation reason",
-    inputAttributes: { "aria-label": "Cancellation reason" },
+  // Enhanced cancellation modal with dropdown reasons and validation
+  const { value: formValues } = await Swal.fire({
+    title: '<i class="fas fa-exclamation-triangle text-warning"></i> Cancel This Item?',
+    html: `
+      <div style="text-align: left; padding: 10px;">
+        <p style="color: #475467; margin-bottom: 15px;">
+          <i class="fas fa-info-circle"></i> 
+          Please select a reason for cancellation. The refund will be processed to your wallet.
+        </p>
+        
+        <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #0f172a;">
+          Cancellation Reason <span style="color: #ef4444;">*</span>
+        </label>
+        <select id="cancel-reason" class="swal2-input" style="width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #d1d5db; border-radius: 8px;">
+          <option value="">-- Select Reason --</option>
+          <option value="Changed my mind">Changed my mind</option>
+          <option value="Found better price elsewhere">Found better price elsewhere</option>
+          <option value="Ordered by mistake">Ordered by mistake</option>
+          <option value="Delivery time too long">Delivery time too long</option>
+          <option value="Wrong product ordered">Wrong product ordered</option>
+          <option value="Want to change color/size">Want to change color/size</option>
+          <option value="Financial constraints">Financial constraints</option>
+          <option value="Other">Other (please specify below)</option>
+        </select>
+        
+        <label style="display: block; margin-bottom: 5px; font-weight: 600; color: #0f172a;">
+          Additional Comments (Optional)
+        </label>
+        <textarea id="cancel-comments" class="swal2-textarea" placeholder="Any additional details..." 
+                  style="width: 100%; min-height: 80px; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; resize: vertical;"></textarea>
+      </div>
+    `,
     showCancelButton: true,
-    confirmButtonText: "Submit",
-    cancelButtonText: "Close",
-    preConfirm: (value) => {
-      if (!value) {
-        Swal.showValidationMessage("Reason is required.");
+    confirmButtonText: '<i class="fas fa-check me-1"></i> Confirm Cancellation',
+    cancelButtonText: '<i class="fas fa-times me-1"></i> Go Back',
+    confirmButtonColor: '#ef4444',
+    cancelButtonColor: '#6b7280',
+    customClass: {
+      popup: 'swal2-popup-custom',
+      confirmButton: 'btn btn-danger',
+      cancelButton: 'btn btn-secondary'
+    },
+    width: '600px',
+    preConfirm: () => {
+      const reason = document.getElementById('cancel-reason').value;
+      const comments = document.getElementById('cancel-comments').value;
+      
+      if (!reason) {
+        Swal.showValidationMessage('Please select a cancellation reason');
+        return false;
       }
-      return value;
+      
+      if (reason === 'Other' && !comments.trim()) {
+        Swal.showValidationMessage('Please provide additional details for "Other" reason');
+        return false;
+      }
+      
+      return { reason, comments };
     }
   });
 
-  if (!reason) return;
+  if (!formValues) return;
+
+  // Show loading
+  Swal.fire({
+    title: 'Processing...',
+    html: '<i class="fas fa-spinner fa-spin fa-2x"></i><br><br>Cancelling your item...',
+    showConfirmButton: false,
+    allowOutsideClick: false
+  });
 
   try {
     const response = await fetch(`/order/cancel/${orderId}/product`, {
-  method: "DELETE",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ productId: itemId, reason })
-});
-
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ 
+        productId: itemId, 
+        reason: formValues.reason,
+        comments: formValues.comments || ''
+      })
+    });
 
     const data = await response.json();
 
     if (data.success) {
+      // Check if refund is applicable (payment was completed)
+      const hasRefund = data.refundAmount && data.refundAmount > 0 && data.paymentCompleted;
+      
+      let htmlContent = `
+        <p style="color: #475467; margin-bottom: 10px;">
+          This product has been cancelled successfully.
+        </p>`;
+      
+      if (hasRefund) {
+        htmlContent += `
+          <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 15px; margin-top: 15px;">
+            <p style="color: #166534; margin: 0;">
+              <i class="fas fa-wallet me-2"></i>
+              <strong>Refund Amount: ₹${data.refundAmount}</strong>
+            </p>
+            <small style="color: #15803d;">
+              The amount will be credited to your wallet within 24 hours.
+            </small>
+          </div>`;
+      }
+      
       await Swal.fire({
-        title: "Item Cancelled",
-        text: "This product has been cancelled and amount is added to the wallet",
-        icon: "success"
+        title: '<i class="fas fa-check-circle text-success"></i> Item Cancelled!',
+        html: htmlContent,
+        icon: "success",
+        confirmButtonColor: '#10b981',
+        confirmButtonText: 'OK'
       });
       window.location.reload();
     } else {
-      Swal.fire("Error", data.message || "Failed to cancel item", "error");
+      Swal.fire({
+        title: '<i class="fas fa-times-circle text-danger"></i> Cancellation Failed',
+        text: data.message || "Failed to cancel item. Please try again.",
+        icon: "error",
+        confirmButtonColor: '#ef4444'
+      });
     }
 
   } catch (err) {
-    Swal.fire("Error", "Something went wrong while cancelling", "error");
+    console.error('Cancel error:', err);
+    Swal.fire({
+      title: '<i class="fas fa-exclamation-triangle text-warning"></i> Error',
+      text: "Something went wrong while cancelling. Please try again or contact support.",
+      icon: "error",
+      confirmButtonColor: '#ef4444'
+    });
   }
 }
 </script>

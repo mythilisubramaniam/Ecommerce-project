@@ -1,4 +1,24 @@
 const profileService = require("../../services/customer/profileService");
+const multer = require('multer');
+const path = require('path');
+
+// Configure multer for memory storage
+const storage = multer.memoryStorage();
+const upload = multer({
+    storage: storage,
+    limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+    fileFilter: (req, file, cb) => {
+        const allowedTypes = /jpeg|jpg|png|webp/;
+        const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
+        const mimetype = allowedTypes.test(file.mimetype);
+        
+        if (extname && mimetype) {
+            cb(null, true);
+        } else {
+            cb(new Error('Only images allowed (jpeg, jpg, png, webp)'));
+        }
+    }
+}).single('profileImage');
 
 const navDefaults = { query: {}, cartCount: 0, wishlistCount: 0 };
 
@@ -55,4 +75,48 @@ const changePassword = async (req, res) => {
     }
 };
 
-module.exports = { loadProfile, loadEditProfile, updateProfile, changePassword };
+const updateProfileImage = async (req, res) => {
+    upload(req, res, async (err) => {
+        if (err) {
+            console.error('Multer error:', err);
+            return res.status(400).json({ 
+                success: false, 
+                message: err.message || 'File upload error' 
+            });
+        }
+
+        if (!req.file) {
+            return res.status(400).json({ 
+                success: false, 
+                message: 'No image file provided' 
+            });
+        }
+
+        try {
+            const imageUrl = await profileService.updateProfileImage(
+                req.session.userId, 
+                req.file
+            );
+            
+            return res.json({ 
+                success: true, 
+                message: 'Profile image updated successfully',
+                imageUrl: imageUrl 
+            });
+        } catch (error) {
+            console.error('Profile image update error:', error);
+            return res.status(500).json({ 
+                success: false, 
+                message: error.message || 'Failed to update profile image' 
+            });
+        }
+    });
+};
+
+module.exports = { 
+    loadProfile, 
+    loadEditProfile, 
+    updateProfile, 
+    changePassword,
+    updateProfileImage 
+};

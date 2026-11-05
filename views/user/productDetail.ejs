@@ -345,9 +345,9 @@
         <% if (product.offerDiscount && product.offerDiscount > 0) { %>
           <!-- Show discounted price with strikethrough original -->
           <p class="price">
-            ₹ <%= Math.round(product.price * (1 - product.offerDiscount / 100)).toLocaleString() %>
+            ₹ <%= Math.round(product.price).toLocaleString() %>
             <span style="text-decoration: line-through; color: #888; font-size: 20px; margin-left: 10px;">
-              ₹ <%= product.price.toLocaleString() %>
+              ₹ <%= Math.round(product.originalPrice).toLocaleString() %>
             </span>
             <span style="color: #ff6b35; font-weight: 700; font-size: 21px; margin-left: 10px;">
               (<%= Math.round(product.offerDiscount) %>% OFF)
@@ -470,29 +470,10 @@
     const sizeColorMap = JSON.parse('<%- JSON.stringify(sizeColorMap || {}) %>');
     const variations = JSON.parse('<%- JSON.stringify(variations || []) %>');
     
-    // Size-based price multiplier
-    // Smaller sizes = lower price, Larger sizes = higher price
+    // Size-based price multiplier - DISABLED
+    // All sizes same price now
     function getSizePriceMultiplier(size) {
-      const sizeNum = parseFloat(size);
-      
-      // If size is not a number, no adjustment
-      if (isNaN(sizeNum)) return 1.0;
-      
-      // Shoe size pricing logic
-      // Size 6-7: -5%
-      // Size 8: base price (0%)
-      // Size 9-10: +3%
-      // Size 11+: +5%
-      
-      if (sizeNum <= 7) {
-        return 0.95; // 5% discount for small sizes
-      } else if (sizeNum === 8) {
-        return 1.0; // base price
-      } else if (sizeNum >= 9 && sizeNum <= 10) {
-        return 1.03; // 3% more
-      } else {
-        return 1.05; // 5% more for large sizes
-      }
+      return 1.0; // No size adjustment
     }
     
     // Calculate adjusted price based on size
@@ -1086,7 +1067,8 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          product_variation_id: match._id,
+          productId: '<%= product._id %>',
+          variantId: match._id,
           size: selectedSize,
           quantity: quantity
         })

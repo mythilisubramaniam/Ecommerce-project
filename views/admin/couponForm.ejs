@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title><%= coupon ? "Edit Coupon" : "Create Coupon" %> - Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    body { 
+      margin-left: 210px; 
+      background: #f8f9fa;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    h4 {
+      font-weight: 600;
+      color: #343a40;
+    }
+
+    .form-container {
+      max-width: 900px;
+      background: #fff;
+      padding: 2rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+
+    .form-section {
+      margin-bottom: 2rem;
+    }
+
+    .form-section-title {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #343a40;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 2px solid #343a40;
+    }
+
+    .form-label {
+      font-weight: 500;
+      color: #495057;
+      margin-bottom: 0.5rem;
+    }
+
+    .form-control, .form-select {
+      border: 1px solid #ced4da;
+      border-radius: 6px;
+      padding: 0.75rem;
+      font-size: 0.95rem;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .form-control:focus, .form-select:focus {
+      border-color: #343a40;
+      box-shadow: 0 0 0 0.2rem rgba(52, 58, 64, 0.25);
+    }
+
+    .form-text {
+      font-size: 0.875rem;
+      color: #6c757d;
+      margin-top: 0.25rem;
+    }
+
+    .row {
+      margin-bottom: 1rem;
+    }
+
+    .btn-submit {
+      background-color: #343a40;
+      color: #fff;
+      padding: 12px 30px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 500;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    .btn-submit:hover {
+      background-color: #23272b;
+    }
+
+    .btn-cancel {
+      background-color: #6c757d;
+      color: #fff;
+      padding: 12px 30px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 500;
+      font-size: 1rem;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-block;
+      transition: background-color 0.3s;
+    }
+
+    .btn-cancel:hover {
+      background-color: #5a6268;
+      color: #fff;
+    }
+
+    .form-actions {
+      display: flex;
+      gap: 1rem;
+      margin-top: 2rem;
+      padding-top: 2rem;
+      border-top: 1px solid #dee2e6;
+    }
+
+    .input-group-text {
+      background-color: #343a40;
+      color: #fff;
+      border: 1px solid #343a40;
+    }
+
+    /* Validation feedback styles */
+    .form-control.is-valid {
+      border-color: #28a745;
+    }
+
+    .form-control.is-invalid {
+      border-color: #dc3545;
+    }
+
+    .invalid-feedback {
+      display: block;
+      width: 100%;
+      margin-top: 0.25rem;
+      font-size: 0.875rem;
+      color: #dc3545;
+    }
+
+    .valid-feedback {
+      display: block;
+      width: 100%;
+      margin-top: 0.25rem;
+      font-size: 0.875rem;
+      color: #28a745;
+    }
+  </style>
+</head>
+<body>
+  <%- include('../partials/sidebar') %>
+
+  <div class="p-4">
+    <!-- Header -->
+    <div class="mb-4">
+      <h4 class="mb-1">
+        <i class="fas fa-<%= coupon ? 'edit' : 'plus-circle' %> me-2"></i>
+        <%= coupon ? "Edit Coupon" : "Create New Coupon" %>
+      </h4>
+      <p class="text-muted mb-0">
+        <%= coupon ? "Update coupon details and settings" : "Create a new promotional coupon" %>
+      </p>
+    </div>
+
+    <!-- Form -->
+    <div class="form-container">
+      <form action="<%= coupon ? `/admin/coupons/edit/${coupon._id}` : '/admin/coupons/add' %>" method="POST">
+            
+            <!-- Basic Information -->
+            <div class="form-section">
+              <div class="form-section-title">
+                <i class="fas fa-info-circle me-2"></i>Basic Information
+              </div>
+
+              <div class="mb-3">
+                <label for="code" class="form-label">Coupon Code <span class="text-danger">*</span></label>
+                <input 
+                  type="text" 
+                  id="code"
+                  name="code" 
+                  class="form-control" 
+                  placeholder="e.g., SAVE20, WELCOME50"
+          
+                  value="<%= coupon ? coupon.code : '' %>"
+                  style="text-transform: uppercase;">
+                <div class="form-text">Enter a unique code that customers will use at checkout</div>
+              </div>
+
+              <div class="mb-3">
+                <label for="description" class="form-label">Description</label>
+                <textarea 
+                  id="description"
+                  name="description" 
+                  class="form-control" 
+                  rows="3"
+                  placeholder="Describe what this coupon offers..."><%= coupon ? coupon.description : '' %></textarea>
+                <div class="form-text">Optional: Add a description for internal reference</div>
+              </div>
+            </div>
+
+            <!-- Discount Settings -->
+            <div class="form-section">
+              <div class="form-section-title">
+                <i class="fas fa-percentage me-2"></i>Discount Settings
+              </div>
+
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label for="discountType" class="form-label">Discount Type <span class="text-danger">*</span></label>
+                  <select id="discountType" name="discountType" class="form-select" required>
+                    <option value="percentage" <%= coupon && coupon.discountType === "percentage" ? "selected" : "" %>>Percentage (%)</option>
+                    <option value="fixed" <%= coupon && coupon.discountType === "fixed" ? "selected" : "" %>>Fixed Amount (₹)</option>
+                  </select>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                  <label for="discountValue" class="form-label">Discount Value <span class="text-danger">*</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text" id="discount-symbol">%</span>
+                    <input 
+                      type="number" 
+                      id="discountValue"
+                      name="discountValue" 
+                      class="form-control" 
+                      placeholder="e.g., 20"
+                      min="0"
+                      step="0.01"
+            
+                      value="<%= coupon ? coupon.discountValue : '' %>">
+                  </div>
+                </div>
+              </div>
+
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label for="minimumPurchase" class="form-label">Minimum Purchase Amount</label>
+                  <div class="input-group">
+                    <span class="input-group-text">₹</span>
+                    <input 
+                      type="text" 
+                      id="minimumPurchase"
+                      name="minimumPurchase" 
+                      class="form-control" 
+                      placeholder="0"
+                      inputmode="numeric"
+                      pattern="[0-9]*"
+                      value="<%= coupon ? coupon.minimumPurchase : 0 %>">
+                  </div>
+                  <div class="form-text">Minimum cart value required to use this coupon</div>
+                  <div id="fixedAmountWarning" class="alert alert-warning mt-2" style="display: none; font-size: 0.875rem;">
+                    <i class="fas fa-exclamation-triangle me-2"></i>
+                    <strong>Business Rule:</strong> For fixed amount coupons, minimum purchase must be greater than the discount amount to prevent losses.
+                  </div>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                  <label for="maxDiscount" class="form-label">Maximum Discount Cap</label>
+                  <div class="input-group">
+                    <span class="input-group-text">₹</span>
+                    <input 
+                      type="number" 
+                      id="maxDiscount"
+                      name="maxDiscount" 
+                      class="form-control" 
+                      placeholder="No limit"
+                      min="0"
+                      value="<%= coupon ? coupon.maxDiscount : '' %>">
+                  </div>
+                  <div class="form-text">Maximum discount amount (useful for percentage coupons)</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Validity Period -->
+            <div class="form-section">
+              <div class="form-section-title">
+                <i class="fas fa-calendar-alt me-2"></i>Validity Period
+              </div>
+
+              <div class="row">
+                <div class="col-md-6 mb-3">
+                  <label for="validFrom" class="form-label">Valid From <span class="text-danger">*</span></label>
+                  <input 
+                    type="date" 
+                    id="validFrom"
+                    name="validFrom" 
+                    class="form-control" 
+                   
+                    value="<%= coupon && coupon.validFrom ? coupon.validFrom.toISOString().split('T')[0] : '' %>">
+                </div>
+
+                <div class="col-md-6 mb-3">
+                  <label for="validTo" class="form-label">Valid To <span class="text-danger">*</span></label>
+                  <input 
+                    type="date" 
+                    id="validTo"
+                    name="validTo" 
+                    class="form-control" 
+                  
+                    value="<%= coupon && coupon.validTo ? coupon.validTo.toISOString().split('T')[0] : '' %>">
+                </div>
+              </div>
+            </div>
+
+            <!-- Usage Limits -->
+            <div class="form-section">
+              <div class="form-section-title">
+                <i class="fas fa-users me-2"></i>Usage Limits
+              </div>
+
+              <div class="mb-3">
+                <label for="usageLimitPerUser" class="form-label">Usage Limit Per User</label>
+                <input 
+                  type="number" 
+                  id="usageLimitPerUser"
+                  name="usageLimitPerUser" 
+                  class="form-control" 
+                  placeholder="1"
+                  min="1"
+                  value="<%= coupon ? coupon.usageLimitPerUser : 1 %>"
+                  required>
+                <div class="form-text">How many times each user can use this coupon (Default: 1 = One time only)</div>
+              </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="form-actions">
+              <button type="submit" class="btn-submit">
+                <i class="fas fa-<%= coupon ? 'save' : 'plus' %> me-2"></i>
+                <%= coupon ? "Update Coupon" : "Create Coupon" %>
+              </button>
+              <a href="/admin/coupons" class="btn-cancel">
+                <i class="fas fa-times me-2"></i>Cancel
+              </a>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script>
+    // Update discount symbol based on discount type
+    document.getElementById('discountType').addEventListener('change', function() {
+      const symbol = document.getElementById('discount-symbol');
+      if (this.value === 'percentage') {
+        symbol.textContent = '%';
+      } else {
+        symbol.textContent = '₹';
+      }
+      validateBusinessLogic();
+    });
+
+    // Set initial symbol and validate on page load
+    window.addEventListener('DOMContentLoaded', function() {
+      const discountType = document.getElementById('discountType').value;
+      const symbol = document.getElementById('discount-symbol');
+      if (discountType === 'percentage') {
+        symbol.textContent = '%';
+      } else {
+        symbol.textContent = '₹';
+      }
+      
+      // Initial business logic validation
+      validateBusinessLogic();
+    });
+
+    // Form validation and AJAX submission
+    document.querySelector('form').addEventListener('submit', async function(e) {
+      e.preventDefault();
+      
+      const form = e.target;
+      const formData = new FormData(form);
+      const submitButton = form.querySelector('.btn-submit');
+      const originalText = submitButton.innerHTML;
+      
+      // Client-side validation
+      const code = formData.get('code');
+      const discountValue = formData.get('discountValue');
+      const validFrom = formData.get('validFrom');
+      const validTo = formData.get('validTo');
+      
+      // Check required fields
+      if (!code || !code.trim()) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Coupon code is required and cannot be empty or contain only spaces',
+          confirmButtonColor: '#343a40'
+        });
+        document.getElementById('code').focus();
+        return;
+      }
+
+      if (code.trim().length < 3) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Coupon code must be at least 3 characters long',
+          confirmButtonColor: '#343a40'
+        });
+        document.getElementById('code').focus();
+        return;
+      }
+      
+      if (!discountValue || parseFloat(discountValue) <= 0) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Discount value must be greater than 0',
+          confirmButtonColor: '#343a40'
+        });
+        document.getElementById('discountValue').focus();
+        return;
+      }
+
+      const discountType = formData.get('discountType');
+      if (discountType === 'percentage' && parseFloat(discountValue) > 100) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Percentage discount cannot exceed 100%',
+          confirmButtonColor: '#343a40'
+        });
+        document.getElementById('discountValue').focus();
+        return;
+      }
+
+      // Business logic validation: For fixed amount coupons, minimum purchase must be higher than discount
+      if (discountType === 'fixed') {
+        const minPurchase = parseInt(formData.get('minimumPurchase')) || 0;
+        if (minPurchase <= parseFloat(discountValue)) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Business Logic Error',
+            text: `For fixed amount coupons, minimum purchase amount (₹${minPurchase}) must be greater than the discount amount (₹${parseFloat(discountValue)}) to prevent losses.`,
+            confirmButtonColor: '#343a40'
+          });
+          document.getElementById('minimumPurchase').focus();
+          return;
+        }
+      }
+      
+      if (!validFrom || !validTo) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Valid from and valid to dates are required',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+      
+      // Date validation
+      if (new Date(validTo) <= new Date(validFrom)) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Valid to date must be after valid from date',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+
+      // Check if start date is in the past (for new coupons)
+      const isEdit = '<%= coupon ? true : false %>';
+      if (!isEdit && new Date(validFrom) < new Date().setHours(0,0,0,0)) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Valid from date cannot be in the past',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+
+      // New validation: To date must be in the future
+      if (new Date(validTo) <= new Date().setHours(0,0,0,0)) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'The end date must be in the future. Please select a date after today.',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+
+      // Check minimum validity period (at least 1 day)
+      const daysDifference = (new Date(validTo) - new Date(validFrom)) / (1000 * 60 * 60 * 24);
+      if (daysDifference < 1) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Coupon must be valid for at least 1 day',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+
+      // Check maximum validity period (not more than 1 year)
+      if (daysDifference > 365) {
+        Swal.fire({
+          icon: 'error',
+          title: 'Validation Error',
+          text: 'Coupon validity period cannot exceed 1 year (365 days)',
+          confirmButtonColor: '#343a40'
+        });
+        return;
+      }
+      
+      // Show loading state
+      submitButton.disabled = true;
+      submitButton.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
+      
+      try {
+        // Convert FormData to JSON
+        const data = {};
+        formData.forEach((value, key) => {
+          data[key] = value;
+        });
+        
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(data)
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          Swal.fire({
+            icon: 'success',
+            title: 'Success!',
+            text: result.message,
+            confirmButtonColor: '#343a40'
+          }).then(() => {
+            window.location.href = '/admin/coupons';
+          });
+        } else {
+          Swal.fire({
+            icon: 'error',
+            title: 'Error',
+            text: result.message,
+            confirmButtonColor: '#343a40'
+          });
+        }
+      } catch (error) {
+        console.error('Error:', error);
+        Swal.fire({
+          icon: 'error',
+          title: 'Error',
+          text: 'Something went wrong. Please try again.',
+          confirmButtonColor: '#343a40'
+        });
+      } finally {
+        // Restore button state
+        submitButton.disabled = false;
+        submitButton.innerHTML = originalText;
+      }
+    });
+
+    // Auto-uppercase coupon code and real-time validation
+    let codeCheckTimeout;
+    document.getElementById('code').addEventListener('input', function() {
+      const originalValue = this.value;
+      this.value = originalValue.toUpperCase();
+      
+      // Allow spaces for testing validation (comment out the filter for now)
+      // this.value = this.value.replace(/[^A-Z0-9_-]/g, '');
+      
+      // Visual feedback for code length
+      const trimmedValue = this.value.trim();
+      if (!this.value || !trimmedValue) {
+        this.style.borderColor = '#dc3545';
+        this.title = 'Code cannot be empty or only spaces';
+      } else if (trimmedValue.length < 3) {
+        this.style.borderColor = '#dc3545';
+        this.title = 'Code must be at least 3 characters';
+      } else if (trimmedValue.length >= 3 && trimmedValue.length <= 20) {
+        this.style.borderColor = '#28a745';
+        this.title = 'Valid code format';
+      } else {
+        this.style.borderColor = '#ffc107';
+        this.title = 'Code is getting long (max 20 characters recommended)';
+      }
+    });
+
+    // Discount value validation
+    document.getElementById('discountValue').addEventListener('input', function() {
+      const discountType = document.getElementById('discountType').value;
+      const value = parseFloat(this.value);
+      
+      if (discountType === 'percentage' && value > 100) {
+        this.style.borderColor = '#dc3545';
+        this.title = 'Percentage cannot exceed 100%';
+      } else if (value <= 0) {
+        this.style.borderColor = '#dc3545';
+        this.title = 'Value must be greater than 0';
+      } else {
+        this.style.borderColor = '#28a745';
+        this.title = '';
+      }
+      
+      // Trigger minimum purchase validation for fixed amount coupons
+      validateBusinessLogic();
+    });
+
+    // Business logic validation function
+    function validateBusinessLogic() {
+      const discountType = document.getElementById('discountType').value;
+      const discountValue = parseFloat(document.getElementById('discountValue').value) || 0;
+      const minimumPurchase = parseInt(document.getElementById('minimumPurchase').value) || 0;
+      const minPurchaseField = document.getElementById('minimumPurchase');
+      const warningDiv = document.getElementById('fixedAmountWarning');
+      
+      if (discountType === 'fixed') {
+        // Show warning for fixed amount coupons
+        if (warningDiv) warningDiv.style.display = 'block';
+        
+        if (discountValue > 0) {
+          if (minimumPurchase <= discountValue) {
+            minPurchaseField.style.borderColor = '#dc3545';
+            minPurchaseField.title = `Invalid: Minimum purchase (₹${minimumPurchase}) must be greater than discount (₹${discountValue}) to prevent losses`;
+          } else {
+            minPurchaseField.style.borderColor = '#28a745';
+            minPurchaseField.title = `Valid: Minimum purchase (₹${minimumPurchase}) is greater than discount (₹${discountValue})`;
+          }
+        }
+      } else if (discountType === 'percentage') {
+        // Hide warning for percentage coupons
+        if (warningDiv) warningDiv.style.display = 'none';
+        minPurchaseField.style.borderColor = '#28a745';
+        minPurchaseField.title = 'Minimum purchase amount for percentage discount';
+      } else {
+        if (warningDiv) warningDiv.style.display = 'none';
+        minPurchaseField.style.borderColor = '';
+        minPurchaseField.title = '';
+      }
+    }
+
+    // Simplified input handling for minimum purchase - no automatic modifications
+    document.getElementById('minimumPurchase').addEventListener('input', function(e) {
+      // Store the current cursor position
+      const cursorPosition = this.selectionStart;
+      
+      // Only allow digits, remove everything else
+      const cleanValue = this.value.replace(/[^0-9]/g, '');
+      
+      // Only update if the value actually changed
+      if (cleanValue !== this.value) {
+        this.value = cleanValue;
+        // Restore cursor position
+        this.setSelectionRange(cursorPosition, cursorPosition);
+      }
+      
+      // Validate business logic without modifying the input
+      validateBusinessLogic();
+    });
+
+    // Prevent non-numeric characters from being typed
+    document.getElementById('minimumPurchase').addEventListener('keydown', function(e) {
+      // Allow: backspace, delete, tab, escape, enter, home, end, left, right, up, down
+      if ([8, 9, 27, 13, 35, 36, 37, 38, 39, 40, 46].indexOf(e.keyCode) !== -1 ||
+          // Allow: Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X, Ctrl+Z
+          (e.ctrlKey === true && [65, 67, 86, 88, 90].indexOf(e.keyCode) !== -1)) {
+        return; // Let it happen, don't do anything
+      }
+      
+      // Ensure that it is a number and stop the keypress
+      if ((e.shiftKey || (e.keyCode < 48 || e.keyCode > 57)) && (e.keyCode < 96 || e.keyCode > 105)) {
+        e.preventDefault();
+      }
+    });
+
+    // Date validation with flexible rules (same as offers)
+    function validateDates() {
+      const validFrom = document.getElementById('validFrom');
+      const validTo = document.getElementById('validTo');
+      const isEdit = '<%= coupon ? true : false %>';
+      
+      if (validFrom.value && validTo.value) {
+        const fromDate = new Date(validFrom.value);
+        const toDate = new Date(validTo.value);
+        const today = new Date().setHours(0,0,0,0);
+        const daysDifference = (toDate - fromDate) / (1000 * 60 * 60 * 24);
+        
+        // Check if end date is after start date
+        if (toDate <= fromDate) {
+          validTo.style.borderColor = '#dc3545';
+          validTo.title = 'End date must be after start date';
+          return;
+        }
+        
+        // Check if end date is in the future
+        if (toDate <= today) {
+          validTo.style.borderColor = '#dc3545';
+          validTo.title = 'End date must be in the future (after today)';
+          return;
+        }
+        
+        // Check minimum validity period
+        if (daysDifference < 1) {
+          validTo.style.borderColor = '#dc3545';
+          validTo.title = 'Coupon must be valid for at least 1 day';
+          return;
+        }
+        
+        // Check maximum validity period
+        if (daysDifference > 365) {
+          validTo.style.borderColor = '#dc3545';
+          validTo.title = 'Validity period cannot exceed 1 year (365 days)';
+          return;
+        }
+        
+        validTo.style.borderColor = '#28a745';
+        validTo.title = `Valid period: ${Math.ceil(daysDifference)} days`;
+      }
+
+      // From date can be in past or present (no restriction)
+      if (validFrom.value) {
+        validFrom.style.borderColor = '#28a745';
+        validFrom.title = 'Valid start date (can be past, present, or future)';
+      }
+    }
+
+    document.getElementById('validFrom').addEventListener('change', validateDates);
+    document.getElementById('validTo').addEventListener('change', validateDates);
+  </script>
+</body>
+</html>

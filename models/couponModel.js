@@ -39,7 +39,7 @@ const couponSchema = new mongoose.Schema({
     usedBy: [{
         userId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: "User"
+            ref: "user"
         },
         count: {
             type: Number,

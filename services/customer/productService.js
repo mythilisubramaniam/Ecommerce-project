@@ -3,6 +3,7 @@ const Category = require("../../models/categoryModel");
 const User = require("../../models/userModel");
 const Wishlist = require("../../models/wishlistModel");
 const Cart = require("../../models/cartModel");
+const offerService = require("./offerService");
 
 // ============================================================
 // 1. GET ALL PRODUCTS
@@ -129,11 +130,26 @@ const getProducts = async (query, userId = null) => {
         }
 
         // ----------------------------------------------------
-        // Calculate discount
+        // Apply offers to get best price
         // ----------------------------------------------------
-        let discount = 0;
+        const categoryId = product.category?._id || product.category;
+        const offerResult = await offerService.calculateBestPrice(minPrice, categoryId);
+        
+        const finalPrice = offerResult.finalPrice;
+        const offerDiscount = offerResult.discountPercentage;
+        
+        // ----------------------------------------------------
+        // Calculate total discount (variant discount + offer discount)
+        // ----------------------------------------------------
+        let baseDiscount = 0;
         if (maxPrice > minPrice) {
-            discount = Math.round(((maxPrice - minPrice) / maxPrice) * 100);
+            baseDiscount = Math.round(((maxPrice - minPrice) / maxPrice) * 100);
+        }
+        
+        let totalDiscount = baseDiscount;
+        if (offerDiscount > 0) {
+            // If offer applied, show total savings
+            totalDiscount = Math.round(((maxPrice - finalPrice) / maxPrice) * 100);
         }
 
         // ----------------------------------------------------
@@ -162,9 +178,12 @@ const getProducts = async (query, userId = null) => {
         // ----------------------------------------------------
         const finalProduct = {
             ...product,
-            price: minPrice,
+            price: finalPrice,
             originalPrice: maxPrice,
-            discount: discount,
+            discount: totalDiscount,
+            offerDiscount: offerDiscount,
+            hasOffer: offerDiscount > 0,
+            appliedOffer: offerResult.appliedOffer,
             image: image,
             product_type: product.gender
                 ? product.gender.charAt(0).toUpperCase() + product.gender.slice(1)
@@ -462,9 +481,11 @@ const getProductDetail = async (id) => {
     }
 
     // --------------------------------------------------------
-    // STEP 7: Prepare variants
+    // STEP 7: Prepare variants with offer integration
     // --------------------------------------------------------
+    const categoryId = product.category?._id || product.category;
     const variantsData = [];
+    
     for (let i = 0; i < variantsToUse.length; i++) {
         const variant = variantsToUse[i];
 
@@ -494,27 +515,51 @@ const getProductDetail = async (id) => {
             );
         }
 
+        // Apply offer to this variant
+        const offerResult = await offerService.calculateBestPrice(variant.salePrice, categoryId);
+        const finalPrice = offerResult.finalPrice;
+        const offerDiscount = offerResult.discountPercentage;
+        
+        // Calculate total discount including offer
+        let totalDiscount = discount;
+        if (offerDiscount > 0) {
+            totalDiscount = Math.round(
+                ((variant.regularPrice - finalPrice) / variant.regularPrice) * 100
+            );
+        }
+
         variantsData.push({
             _id: variant._id,
             color: variant.color,
             salePrice: variant.salePrice,
             regularPrice: variant.regularPrice,
-            discount: discount,
+            finalPrice: finalPrice,
+            discount: totalDiscount,
+            baseDiscount: discount,
+            offerDiscount: offerDiscount,
+            hasOffer: offerDiscount > 0,
+            appliedOffer: offerResult.appliedOffer,
             images: variant.images && variant.images.length > 0 ? variant.images : product.images,
             sizes: sizes,
             inStock: variantStock > 0,
             totalStock: variantStock
         });
     }
+    
+    // Recalculate min/max prices with offers
+    const finalPrices = variantsData.map(v => v.finalPrice);
+    const minFinalPrice = Math.min(...finalPrices);
+    const maxFinalPrice = Math.max(...finalPrices);
+    const hasAnyOffer = variantsData.some(v => v.hasOffer);
 
     // --------------------------------------------------------
-    // STEP 8: Price range
+    // STEP 8: Price range with offers
     // --------------------------------------------------------
     let priceRange = "";
-    if (minPrice === maxPrice) {
-        priceRange = `₹${minPrice.toLocaleString()}`;
+    if (minFinalPrice === maxFinalPrice) {
+        priceRange = `₹${minFinalPrice.toLocaleString()}`;
     } else {
-        priceRange = `₹${minPrice.toLocaleString()} - ₹${maxPrice.toLocaleString()}`;
+        priceRange = `₹${minFinalPrice.toLocaleString()} - ₹${maxFinalPrice.toLocaleString()}`;
     }
 
     // --------------------------------------------------------
@@ -523,11 +568,12 @@ const getProductDetail = async (id) => {
     const enhancedProduct = {
         ...product,
         priceRange: priceRange,
-        minPrice: minPrice,
-        maxPrice: maxPrice,
+        minPrice: minFinalPrice,
+        maxPrice: maxFinalPrice,
         minRegularPrice: minRegularPrice,
         maxRegularPrice: maxRegularPrice,
         maxDiscount: maxDiscount,
+        hasOffer: hasAnyOffer,
         inStock: totalStock > 0,
         totalStock: totalStock,
         variantsData: variantsData,
@@ -776,10 +822,22 @@ const getProductDetailWithExtras = async (productId, userId = null) => {
     // --------------------------------------------------------
     // STEP 9: Enhanced product
     // --------------------------------------------------------
+    // Calculate if any variant has an active offer
+    const hasActiveOffer = product.variantsData ? product.variantsData.some(v => v.hasOffer) : false;
+    const maxOfferDiscount = hasActiveOffer 
+        ? Math.max(...product.variantsData.filter(v => v.hasOffer).map(v => v.offerDiscount))
+        : 0;
+    
+    // Get original price (before offer) - use regularPrice, not salePrice
+    const originalMinPrice = product.variantsData && product.variantsData.length > 0
+        ? Math.min(...product.variantsData.map(v => v.regularPrice))
+        : product.minPrice;
+    
     const finalProduct = {
         ...product,
-        offerDiscount: product.maxDiscount || 0,
-        price: product.minPrice || 0,
+        offerDiscount: hasActiveOffer ? maxOfferDiscount : 0, // Only show if there's an actual active offer
+        price: product.minPrice || 0, // Final price after offer
+        originalPrice: originalMinPrice || 0, // Original price before offer (regularPrice)
         product_category: product.category?.name || "",
         product_type: product.gender
             ? product.gender.charAt(0).toUpperCase() + product.gender.slice(1)

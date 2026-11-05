@@ -26,112 +26,124 @@
       display: flex;
       flex-direction: column;
       min-height: 100vh;
-      font-family: Arial, sans-serif;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
       color: #333;
+      background: #f8f9fa;
     }
 
     main { flex: 1; }
 
-    /* Navbar (copied from wishlist page for consistent look) */
-    .navbar {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      z-index: 1000;
-      background: #fff;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 1rem 1.5rem;
-      border-bottom: 1px solid #ddd;
-    }
+    /* Remove navbar styles - handled by userNavbar partial */
 
-    .nav-links a {
-      margin: 0 1rem;
-      text-decoration: none;
-      color: #000;
-    }
-
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-      margin-left: auto;
-      margin-right: 1.5rem;
-    }
-
-    .search-input {
-      padding: 0.5rem;
-      border: 1px solid #ccc;
-      min-width: 180px;
-    }
-
-    .logo {
-      margin-left: 0.5rem;
-    }
-
-    /* Cart page container shifted down so fixed navbar doesn't overlap */
+    /* Cart page container */
     .cart-container {
-      padding: 40px;
-      margin-top: 100px;
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 40px 20px;
     }
 
     /* Cart specific styles */
     .cart-content {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: 1fr 400px;
       gap: 40px;
+      align-items: start;
     }
 
     .cart-items {
-      flex: 2;
+      background: white;
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
     }
 
     .cart-item {
-      display: flex;
+      display: grid;
+      grid-template-columns: 120px 1fr auto;
+      gap: 25px;
       align-items: center;
-      gap: 20px;
-      border-bottom: 1px solid #eee;
-      padding: 20px 0;
+      padding: 25px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+
+    .cart-item:last-child {
+      border-bottom: none;
     }
 
     .cart-item img {
-      width: 100px;
-      border-radius: 10px;
+      width: 120px;
+      height: 120px;
+      border-radius: 12px;
       object-fit: cover;
+      background: #fafafa;
+      border: 1px solid #f0f0f0;
     }
 
     .item-info h4 {
-      margin: 0 0 5px;
+      margin: 0 0 8px;
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: #222;
+    }
+
+    .item-info p {
+      margin: 5px 0;
+      color: #666;
+      font-size: 0.95rem;
     }
 
     .quantity {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
+      background: #f8f9fa;
+      padding: 8px 12px;
+      border-radius: 8px;
     }
 
     .quantity button {
-      padding: 5px 10px;
+      background: white;
+      border: 1px solid #e0e0e0;
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
       cursor: pointer;
+      font-size: 1.1rem;
+      font-weight: 700;
+      transition: all 0.3s ease;
+    }
+
+    .quantity button:hover {
+      border-color: #667eea;
+      background: #f5f3ff;
+      color: #667eea;
     }
 
     .price {
-      font-size: 16px;
-      font-weight: bold;
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #222;
     }
 
     .price small {
       display: block;
-      font-weight: normal;
-      color: #777;
+      font-weight: 400;
+      color: #999;
+      text-decoration: line-through;
+      font-size: 1rem;
     }
 
     .delete-icon {
       cursor: pointer;
       color: #999;
+      font-size: 1.3rem;
+      transition: all 0.3s ease;
+      padding: 8px;
+    }
+
+    .delete-icon:hover {
+      color: #dc3545;
+      transform: scale(1.1);
     }
 
     .continue-shopping {
@@ -142,45 +154,62 @@
     }
 
     .order-summary {
-      flex: 1;
-      border: 1px solid #ddd;
-      padding: 20px;
-      border-radius: 10px;
-      min-width: 280px;
+      background: white;
+      border-radius: 16px;
+      padding: 30px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      position: sticky;
+      top: 90px;
     }
 
     .order-summary h3 {
-      margin-bottom: 20px;
+      font-size: 1.5rem;
+      font-weight: 700;
+      margin-bottom: 25px;
+      color: #222;
     }
 
     .summary-line {
       display: flex;
       justify-content: space-between;
-      margin: 10px 0;
+      margin: 15px 0;
+      font-size: 1rem;
+      color: #666;
     }
 
     .total {
-      font-weight: bold;
-      font-size: 18px;
+      font-weight: 700;
+      font-size: 1.3rem;
+      color: #222;
     }
 
     .checkout-btn {
       width: 100%;
-      background: black;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
       color: white;
-      padding: 12px;
+      padding: 16px;
       border: none;
-      margin-top: 20px;
+      margin-top: 25px;
       cursor: pointer;
-      font-size: 16px;
-      border-radius: 5px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      border-radius: 12px;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 16px rgba(102, 126, 234, 0.3);
+    }
+
+    .checkout-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
     }
 
     /* visually indicate disabled state */
     .checkout-btn:disabled {
       opacity: 0.6;
       cursor: not-allowed;
-      background: #777;
+      background: #ccc !important;
+      transform: none;
+      box-shadow: none;
     }
 
     .secure-checkout {
@@ -301,7 +330,7 @@
   <!-- Breadcrumb -->
   <nav style="padding: 1rem 2rem; background-color: #f9f9f9; border-bottom: 1px solid #e2e2e2; margin-top: 80px;">
     <ol style="list-style: none; display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0; padding: 0; font-size: 0.95rem;">
-      <li><a href="/" style="color: #28292a; text-decoration: none;">Home</a></li>
+      <li><a href="/" style="color: #667eea; text-decoration: none; transition: color 0.2s;">Home</a></li>
       <li style="color: #555;">›</li>
       <li style="font-weight: 600; color: #333;">Shopping Cart</li>
     </ol>

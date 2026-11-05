@@ -332,8 +332,24 @@
             <div class="order-items">
                 <% order.products.forEach(item => { %>
                     <div class="order-item">
-                        <% const imgSrc = (item.images && item.images.length) ? item.images[0] : '/images/placeholder.png'; %>
-                        <img src="<%= imgSrc %>" alt="<%= item.name || 'Product' %>">
+                        <% 
+                        // Get image URL - check multiple sources
+                        let imgSrc = '';
+                        if (item.images && Array.isArray(item.images) && item.images.length > 0) {
+                            imgSrc = item.images[0];
+                        } else if (item.image) {
+                            imgSrc = item.image;
+                        }
+                        
+                        // Fallback placeholder
+                        if (!imgSrc) {
+                            imgSrc = 'https://via.placeholder.com/80x80/e0e0e0/666?text=Product';
+                        }
+                        %>
+                        <img src="<%= imgSrc %>" 
+                             alt="<%= item.name || 'Product' %>" 
+                             onerror="this.src='https://via.placeholder.com/80x80/e0e0e0/666?text=No+Image'"
+                             style="object-fit: cover;">
                         <div class="item-details">
                             <h3><%= item.name || 'Product' %></h3>
                             <p>Size: <%= item.size || 'N/A' %> | Color: <%= item.color || 'N/A' %></p>

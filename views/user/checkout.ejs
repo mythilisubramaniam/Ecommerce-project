@@ -653,7 +653,7 @@
           <% if (products && products.length) { %>
             <% products.forEach(function(p) { %>
               <div class="product-item">
-                <img src="<%= (p.image && p.image[0]) ? p.image[0] : '/images/placeholder.png' %>" alt="<%= p.name %>" />
+                <img src="<%= p.image || '/images/placeholder.png' %>" alt="<%= p.name %>" />
                 <div class="info">
                   <p><strong><%= p.name %></strong></p>
                   <p>Qty: <%= p.quantity %></p>
@@ -704,14 +704,38 @@
 
         <div class="coupon-box">
           <input type="text" id="couponInput" placeholder="Enter coupon code" style="text-transform: uppercase;">
-          <button onclick="applyCoupon()">Apply</button>
-          <button onclick="removeCoupon()">Remove</button>
+          <button type="button" onclick="applyCoupon()">Apply</button>
+          <button type="button" onclick="removeCoupon()">Remove</button>
         </div>
-        <div style="text-align: center; margin-top: 0.5rem;">
-          <button onclick="showAvailableCoupons()" style="background: none; border: none; color: #0f172a; text-decoration: underline; cursor: pointer; font-size: 0.9rem;">
-            View Available Coupons
+        
+        <!-- View Available Coupons Button -->
+        <div style="text-align: center; margin-top: 1rem; position: relative; z-index: 10;">
+          <button 
+            id="viewCouponsBtn"
+            onclick="showAvailableCoupons()" 
+            style="
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+              border: none;
+              color: white;
+              padding: 12px 24px;
+              border-radius: 10px;
+              cursor: pointer;
+              font-size: 1rem;
+              font-weight: 600;
+              box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+              transition: all 0.3s ease;
+              width: 100%;
+              max-width: 300px;
+              position: relative;
+              z-index: 10;
+            "
+            onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 16px rgba(102, 126, 234, 0.5)';"
+            onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 4px 12px rgba(102, 126, 234, 0.4)';"
+          >
+            🎟️ View Available Coupons
           </button>
         </div>
+        
         <p id="couponMessage" class="mt-2" style="font-size: 0.9rem;"></p>
 
         <!-- Coupon Discount Section -->
@@ -1077,18 +1101,22 @@
       updateAddressHighlight();
 });
 
-     
-    </script>
-    <script>
+// ===============================================
+// COUPON FUNCTIONS
+// ===============================================
+
 async function showAvailableCoupons() {
   try {
     const res = await fetch("/checkout/available-coupons");
     const data = await res.json();
     
-    if (data.success && data.coupons.length > 0) {
+    console.log('Coupons response:', data); // Debug log
+    
+    if (data.success && data.coupons && data.coupons.length > 0) {
       let couponsHTML = '<div style="max-height: 400px; overflow-y: auto; padding-right: 8px;">';
       data.coupons.forEach(coupon => {
-        const discountText = coupon.discountType === 'PERCENTAGE' 
+        // Fixed: Check for lowercase 'percentage' instead of 'PERCENTAGE'
+        const discountText = coupon.discountType === 'percentage' 
           ? `${coupon.discountValue}% OFF` 
           : `₹${coupon.discountValue} OFF`;
         
@@ -1129,7 +1157,15 @@ async function showAvailableCoupons() {
       Swal.fire({
         icon: 'info',
         title: 'No Coupons Available',
-        text: 'There are no active coupons at the moment.',
+        html: `
+          <p style="margin-bottom: 1rem;">There are no active coupons at the moment.</p>
+          <div style="background-color: #f8f9fa; padding: 1rem; border-radius: 8px; text-align: left;">
+            <p style="margin: 0; font-size: 0.9rem; color: #6c757d;">
+              <strong>📝 Admin:</strong> Create coupons from the admin panel<br>
+              <strong>🔗 Path:</strong> Admin Dashboard → Coupons → Add New Coupon
+            </p>
+          </div>
+        `,
         confirmButtonColor: '#0f172a'
       });
     }
@@ -1151,93 +1187,104 @@ function applyCouponCode(code) {
 }
 
 async function applyCoupon() {
+  console.log('🎟️ Apply Coupon function called');
+  
   const code = document.getElementById("couponInput").value.trim().toUpperCase();
+  console.log('📝 Coupon code:', code);
+  
   const placeOrderButton = document.getElementById("placeOrder");
   
   if (!code) {
+    console.log('❌ No coupon code entered');
     document.getElementById("couponMessage").innerText = "Please enter a coupon code";
     document.getElementById("couponMessage").style.color = "#dc3545";
     return;
   }
 
-  const res = await fetch("/order/apply-coupon", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ couponCode: code })
-  });
+  console.log('🚀 Sending request to /cart/apply-coupon');
+  
+  try {
+    const res = await fetch("/cart/apply-coupon", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ couponCode: code })
+    });
 
-  const data = await res.json();
+    console.log('📡 Response status:', res.status);
+    const data = await res.json();
+    console.log('📦 Response data:', data);
 
-  document.getElementById("couponMessage").innerText = data.message;
-  document.getElementById("couponMessage").style.color = data.success ? "#198754" : "#dc3545";
+    document.getElementById("couponMessage").innerText = data.message;
+    document.getElementById("couponMessage").style.color = data.success ? "#198754" : "#dc3545";
 
-  if (data.success) {
-    // Show coupon discount section
-    document.getElementById("couponDiscountSection").style.display = "block";
-    document.getElementById("appliedCouponCode").innerText = code;
-    document.getElementById("discountValue").innerText = "-₹" + data.discount;
-    
-    // Update the grand total (final amount after coupon)
-    document.getElementById("grandTotal").innerText = "₹" + data.grandTotal;
-    
-    // Keep the main summary total unchanged (this is subtotal + shipping before coupon)
-    // The main total should remain the same, only grand total changes
-    
-    // Update or add coupon discount row in main summary
-    let couponRow = document.querySelector('.coupon-discount-row');
-    if (!couponRow) {
-      // Create new coupon discount row
-      const shippingRow = document.querySelector('.summary-row:last-of-type');
-      couponRow = document.createElement('div');
-      couponRow.className = 'summary-row coupon-discount-row';
-      couponRow.style.color = '#16a34a';
-      couponRow.innerHTML = `
-        <span>Coupon Discount</span>
-        <span>- ₹${data.discount}</span>
-      `;
-      shippingRow.parentNode.insertBefore(couponRow, shippingRow.nextSibling);
-    } else {
-      // Update existing coupon discount row
-      couponRow.querySelector('span:last-child').innerText = `- ₹${data.discount}`;
-    }
-    
-    document.getElementById("couponInput").value = code;
-    
-    // Enable Place Order button on successful coupon application
-    placeOrderButton.disabled = false;
-    placeOrderButton.style.opacity = "1";
-    placeOrderButton.style.cursor = "pointer";
-    
-    // Update COD availability after coupon is applied
-    updateCODAvailability();
-  } else {
-    // Hide coupon discount section on error
-    document.getElementById("couponDiscountSection").style.display = "none";
-    
-    // Remove coupon discount row from main summary
-    const couponRow = document.querySelector('.coupon-discount-row');
-    if (couponRow) {
-      couponRow.remove();
-    }
-    
-    // Check if this is a business rule violation (coupon validation error)
-    if (data.message && (
-      data.message.includes('violates business rules') || 
-      data.message.includes('minimum purchase') ||
-      data.message.includes('greater than discount')
-    )) {
-      // Disable Place Order button for business rule violations
-      placeOrderButton.disabled = true;
-      placeOrderButton.style.opacity = "0.5";
-      placeOrderButton.style.cursor = "not-allowed";
-      placeOrderButton.title = "Please fix coupon validation errors before placing order";
-    } else {
-      // For other errors (expired, not found, etc.), keep button enabled
+    if (data.success) {
+      console.log('✅ Coupon applied successfully');
+      // Show coupon discount section
+      document.getElementById("couponDiscountSection").style.display = "block";
+      document.getElementById("appliedCouponCode").innerText = code;
+      document.getElementById("discountValue").innerText = "-₹" + data.discount;
+      
+      // Update the grand total (final amount after coupon)
+      document.getElementById("grandTotal").innerText = "₹" + data.grandTotal;
+      
+      // Update the main summary total too
+      document.getElementById("summaryTotal").innerText = "₹" + data.grandTotal;
+      
+      // Add/update coupon discount row in main summary
+      let couponRow = document.querySelector('.coupon-discount-row');
+      if (!couponRow) {
+        // Create new coupon discount row before the summary-total
+        const summaryTotal = document.querySelector('.summary-total');
+        if (summaryTotal) {
+          couponRow = document.createElement('div');
+          couponRow.className = 'summary-row coupon-discount-row';
+          couponRow.style.color = '#16a34a';
+          couponRow.innerHTML = `
+            <span>Coupon Discount</span>
+            <span>- ₹${data.discount}</span>
+          `;
+          summaryTotal.parentNode.insertBefore(couponRow, summaryTotal);
+        }
+      } else {
+        // Update existing coupon discount row
+        couponRow.querySelector('span:last-child').innerText = `- ₹${data.discount}`;
+      }
+      
+      document.getElementById("couponInput").value = code;
+      
+      // Enable Place Order button on successful coupon application
       placeOrderButton.disabled = false;
       placeOrderButton.style.opacity = "1";
       placeOrderButton.style.cursor = "pointer";
-      placeOrderButton.title = "";
+      
+      // Update COD availability after coupon is applied
+      if (typeof updateCODAvailability === 'function') {
+        updateCODAvailability();
+      }
+      
+      Swal.fire({
+        icon: 'success',
+        title: 'Coupon Applied',
+        text: `You saved ₹${data.discount}!`,
+        confirmButtonColor: '#0f172a',
+        timer: 2000,
+        showConfirmButton: false
+      });
+    } else {
+      console.log('❌ Coupon apply failed:', data.message);
+      // Hide coupon discount section on error
+      document.getElementById("couponDiscountSection").style.display = "none";
+      
+      // Remove coupon discount row from main summary
+      const couponRow = document.querySelector('.coupon-discount-row');
+      if (couponRow) {
+        couponRow.remove();
+      }
     }
+  } catch (error) {
+    console.error('❌ Error applying coupon:', error);
+    document.getElementById("couponMessage").innerText = "Error applying coupon. Please try again.";
+    document.getElementById("couponMessage").style.color = "#dc3545";
   }
 }
 
@@ -1245,17 +1292,17 @@ async function removeCoupon() {
   const code = document.getElementById("couponInput").value;
   const placeOrderButton = document.getElementById("placeOrder");
 
-  const res = await fetch("/order/remove-coupon", {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ couponCode: code })
+  const res = await fetch("/cart/remove-coupon", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" }
   });
 
   const data = await res.json();
-  document.getElementById("couponMessage").innerText = data.message;
-  document.getElementById("couponMessage").style.color = data.success ? "#198754" : "#dc3545";
 
   if (data.success) {
+    document.getElementById("couponMessage").innerText = data.message || "Coupon removed";
+    document.getElementById("couponMessage").style.color = "#6b7280";
+    
     // Hide coupon discount section
     document.getElementById("couponDiscountSection").style.display = "none";
     document.getElementById("couponInput").value = "";
@@ -1319,15 +1366,17 @@ document.addEventListener('DOMContentLoaded', function() {
   
   // Add coupon discount row to main summary if not already there
   if (!document.querySelector('.coupon-discount-row')) {
-    const shippingRow = document.querySelector('.summary-row:last-of-type');
-    const couponRow = document.createElement('div');
-    couponRow.className = 'summary-row coupon-discount-row';
-    couponRow.style.color = '#16a34a';
-    couponRow.innerHTML = `
-      <span>Coupon Discount</span>
-      <span>- ₹<%= appliedCoupon.discount %></span>
-    `;
-    shippingRow.parentNode.insertBefore(couponRow, shippingRow.nextSibling);
+    const summaryTotal = document.querySelector('.summary-total');
+    if (summaryTotal) {
+      const couponRow = document.createElement('div');
+      couponRow.className = 'summary-row coupon-discount-row';
+      couponRow.style.color = '#16a34a';
+      couponRow.innerHTML = `
+        <span>Coupon Discount</span>
+        <span>- ₹<%= appliedCoupon.discount %></span>
+      `;
+      summaryTotal.parentNode.insertBefore(couponRow, summaryTotal);
+    }
   }
   <% } %>
 });

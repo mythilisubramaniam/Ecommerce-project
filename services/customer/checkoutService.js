@@ -1,122 +1,319 @@
+
 const userModel = require("../../models/userModel");
 const Address = require("../../models/addressModel");
 const Cart = require("../../models/cartModel");
-const Product = require("../../models/productModel");
 
-/**
- * Simplified checkout - get cart data and addresses
- */
+
+// ======================================================
+// CHECKOUT
+// ======================================================
+
 const checkout = async (userId, session) => {
+
     try {
-        // 1. Get user
+
+        // 1. Check user
         const user = await userModel.findById(userId);
+
         if (!user) {
-            return { success: false };
+            return {
+                success: false,
+                message: "User not found"
+            };
         }
 
-        // 2. Get user addresses
-        const addresses = await Address.find({ user_id: userId }).lean();
 
-        // 3. Get cart with populated products
-        const cart = await Cart.findOne({ userId })
-            .populate({
-                path: 'items.productId',
-                select: 'name brand images variants'
-            });
+        // 2. Get addresses
+        const addresses = await Address.find({
+            user_id: userId
+        }).lean();
 
-        if (!cart || !cart.items || cart.items.length === 0) {
-            return { success: false };
+
+        // 3. Get cart
+        const cart = await Cart.findOne({
+            userId: userId
+        }).populate({
+            path: "items.productId",
+            select: "name brand images variants category"
+        });
+
+
+        if (!cart || cart.items.length === 0) {
+            return {
+                success: false,
+                message: "Cart is empty"
+            };
         }
 
-        // 4. Prepare products for checkout
+
+        // 4. Prepare products
         const products = [];
+
         let subtotal = 0;
+        let originalSubtotal = 0; // For showing offer discount
+
 
         for (const item of cart.items) {
+
             const product = item.productId;
-            if (!product) continue;
+
+            if (!product) {
+                continue;
+            }
+
 
             // Find variant
-            const variant = product.variants.id(item.variantId);
-            if (!variant) continue;
+            const variant =
+                product.variants.id(item.variantId);
+
+            if (!variant) {
+                continue;
+            }
+
 
             // Find size
-            const sizeItem = variant.sizes.find(s => s.size === item.size);
-            if (!sizeItem) continue;
+            const sizeItem =
+                variant.sizes.find(
+                    size => size.size === item.size
+                );
 
-            const itemTotal = variant.salePrice * item.quantity;
-            subtotal += itemTotal;
+            if (!sizeItem) {
+                continue;
+            }
+
+
+            // Use cart's stored price (original sale price)
+            const itemPrice = item.price || variant.salePrice;
+            
+            // Apply offer at display/calculation time
+            const categoryId = product.category?._id || product.category;
+            const offerService = require('./offerService');
+            const offerResult = await offerService.calculateBestPrice(itemPrice, categoryId);
+            const finalPrice = offerResult.finalPrice;
+            
+            const itemTotal = finalPrice * item.quantity;
+            const originalItemTotal = itemPrice * item.quantity;
+
+            subtotal += itemTotal; // This is WITH offer applied
+            originalSubtotal += originalItemTotal; // This is WITHOUT offer
+
+
+            // Product image
+            let image = null;
+
+
+            if (
+                variant.images &&
+                variant.images.length > 0
+            ) {
+                image = variant.images[0];
+
+            } else if (
+                product.images &&
+                product.images.length > 0
+            ) {
+                image = product.images[0];
+            }
+
+
+            // Discount percentage
+            let discount = 0;
+
+
+            if (
+                variant.regularPrice >
+                variant.salePrice
+            ) {
+
+                discount = Math.round(
+                    (
+                        (variant.regularPrice -
+                            variant.salePrice) /
+                        variant.regularPrice
+                    ) * 100
+                );
+            }
+
 
             products.push({
+
                 productId: product._id,
+
                 variantId: variant._id,
+
                 name: product.name,
+
                 brand: product.brand,
-                image: variant.images && variant.images.length > 0 ? variant.images[0] : 
-                       (product.images && product.images.length > 0 ? product.images[0] : null),
+
+                image: image,
+
                 color: variant.color,
+
                 size: item.size,
+
                 quantity: item.quantity,
-                price: variant.salePrice,
+
+                price: finalPrice, // Use offer-applied price for display
+
                 originalPrice: variant.regularPrice,
-                discount: variant.regularPrice > variant.salePrice ? 
-                    Math.round(((variant.regularPrice - variant.salePrice) / variant.regularPrice) * 100) : 0,
+
+                discount: discount,
+
                 total: itemTotal,
+
                 stock: sizeItem.stock
             });
         }
 
-        // 5. Calculate shipping (free over ₹500)
-        const shipping = subtotal >= 500 ? 0 : 50;
+        // Calculate offer discount
+        const offerDiscount = Math.round(originalSubtotal - subtotal);
 
-        // 6. Calculate total
-        const total = subtotal + shipping;
 
-        // 7. Return data for checkout page
+        // 5. Shipping
+        let shipping = 50;
+
+
+        if (subtotal >= 500) {
+            shipping = 0;
+        }
+
+
+        // 6. Check applied coupon from session and RE-VALIDATE
+        let couponDiscount = 0;
+        let appliedCouponCode = null;
+        let couponValidationMessage = "";
+
+        if (session && session.appliedCoupon) {
+            // Re-validate the coupon before using it
+            const Coupon = require("../../models/couponModel");
+            const coupon = await Coupon.findOne({
+                code: session.appliedCoupon.code,
+                isActive: true
+            });
+
+            if (coupon) {
+                const now = new Date();
+                
+                // Check validity period
+                if (coupon.validFrom <= now && coupon.validTo >= now) {
+                    // Check usage limit
+                    const userUsage = coupon.usedBy?.find(
+                        item => item.userId && item.userId.toString() === userId.toString()
+                    );
+                    const timesUsed = userUsage ? userUsage.count : 0;
+
+                    console.log(`[CHECKOUT RE-VALIDATE] Coupon: ${coupon.code}, User: ${userId}`);
+                    console.log(`[CHECKOUT RE-VALIDATE] Times used: ${timesUsed}, Limit: ${coupon.usageLimitPerUser}`);
+
+                    if (timesUsed >= coupon.usageLimitPerUser) {
+                        // User already used this coupon - clear from session
+                        console.log(`[CHECKOUT RE-VALIDATE] ❌ Already used! Clearing from session.`);
+                        delete session.appliedCoupon;
+                        couponValidationMessage = `You have already used the coupon ${coupon.code}. Please use another coupon.`;
+                    } else {
+                        // Valid - use from session
+                        couponDiscount = session.appliedCoupon.discount || 0;
+                        appliedCouponCode = session.appliedCoupon.code || null;
+                        console.log(`[CHECKOUT RE-VALIDATE] ✅ Valid - applying discount`);
+                    }
+                } else {
+                    // Expired
+                    console.log(`[CHECKOUT RE-VALIDATE] ❌ Expired! Clearing from session.`);
+                    delete session.appliedCoupon;
+                    couponValidationMessage = "Your coupon has expired. Please use another coupon.";
+                }
+            } else {
+                // Coupon not found or inactive
+                console.log(`[CHECKOUT RE-VALIDATE] ❌ Not found or inactive! Clearing from session.`);
+                delete session.appliedCoupon;
+                couponValidationMessage = "Your coupon is no longer valid. Please use another coupon.";
+            }
+        }
+
+
+        // 7. Total with coupon discount
+        const total = subtotal - couponDiscount + shipping;
+
+
+        // 8. Return checkout data
         return {
+
             success: true,
+
             data: {
-                name: user.firstName || "", // Added for checkout view
+
+                name: user.firstName || "",
+
                 userEmail: user.email || "",
+
                 userPhone: user.phoneNumber || "",
+
                 addresses: addresses,
+
                 products: products,
+
+                originalSubtotal: Math.round(originalSubtotal),
+                
+                offerDiscount: offerDiscount,
+
                 subtotal: Math.round(subtotal),
-                shipping: Math.round(shipping),
+
+                shipping: shipping,
+
+                couponDiscount: couponDiscount,
+                
+                appliedCouponCode: appliedCouponCode,
+
                 total: Math.round(total),
-                razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
-                couponDiscount: 0,
-                appliedCoupon: null,
+
+                grandTotal: Math.round(total),
+
+                razorpayKeyId:
+                    process.env.RAZORPAY_KEY_ID || "",
+
+                appliedCoupon: session && session.appliedCoupon ? session.appliedCoupon : null,
+
                 couponValidationMessage: ""
             }
         };
 
     } catch (error) {
-        console.error("Checkout service error:", error);
-        return { success: false };
+
+        console.error(
+            "Checkout error:",
+            error
+        );
+
+        return {
+
+            success: false,
+
+            message: "Unable to load checkout"
+        };
     }
 };
 
 
-// =====================================================
+// ======================================================
 // ADD ADDRESS
-// =====================================================
+// ======================================================
 
 const addAddress = async (userId, body) => {
 
-    // 1. Check login
+    // Check login
     if (!userId) {
 
         return {
+
             success: false,
+
             statusCode: 401,
-            message:
-                "Please sign in to save an address."
+
+            message: "Please login first"
         };
     }
 
 
-    // 2. Get values
     const {
         name,
         label,
@@ -131,7 +328,7 @@ const addAddress = async (userId, body) => {
     } = body;
 
 
-    // 3. Required fields
+    // Required fields
     if (
         !name ||
         !phone_number ||
@@ -141,56 +338,61 @@ const addAddress = async (userId, body) => {
     ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Name, phone, city, state and pincode are required."
+                "Name, phone, city, state and pincode are required"
         };
     }
 
 
-    // 4. Phone validation
-    const phoneRegex =
-        /^[0-9]{10}$/;
-
-
-    if (!phoneRegex.test(
-        phone_number.trim()
-    )) {
+    // Phone validation
+    if (
+        !/^[0-9]{10}$/.test(
+            phone_number.trim()
+        )
+    ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Please enter a valid 10-digit phone number."
+                "Enter a valid 10 digit phone number"
         };
     }
 
 
-    // 5. Pincode validation
-    const pincodeRegex =
-        /^[0-9]{6}$/;
-
-
-    if (!pincodeRegex.test(
-        pincode.toString().trim()
-    )) {
+    // Pincode validation
+    if (
+        !/^[0-9]{6}$/.test(
+            pincode.toString().trim()
+        )
+    ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Please enter a valid 6-digit pincode."
+                "Enter a valid 6 digit pincode"
         };
     }
 
 
-    // 6. Address type
+    // Address type
     let addressType =
-        (type || label || "")
-        .toString()
-        .trim()
-        .toUpperCase();
+        (type || label || "HOME")
+            .toString()
+            .trim()
+            .toUpperCase();
 
 
     if (
@@ -199,63 +401,57 @@ const addAddress = async (userId, body) => {
         addressType !== "OTHER"
     ) {
 
-        addressType =
-            addressType
-                ? "OTHER"
-                : "HOME";
+        addressType = "OTHER";
     }
 
 
-    // 7. Check address count
+    // Check existing addresses
     const addressCount =
         await Address.countDocuments({
             user_id: userId
         });
 
 
-    // First address = default
+    // First address becomes default
     const isDefault =
         addressCount === 0;
 
 
-    // 8. Save address
+    // Save address
     await Address.create({
 
-        user_id:
-            userId,
+        user_id: userId,
 
-        name:
-            name.trim(),
+        name: name.trim(),
 
-        label:
-            label?.trim(),
+        label: label
+            ? label.trim()
+            : "",
 
-        type:
-            addressType,
+        type: addressType,
 
-        house_number:
-            house_number?.trim(),
+        house_number: house_number
+            ? house_number.trim()
+            : "",
 
-        locality:
-            locality?.trim(),
+        locality: locality
+            ? locality.trim()
+            : "",
 
-        street:
-            street?.trim(),
+        street: street
+            ? street.trim()
+            : "",
 
-        city:
-            city.trim(),
+        city: city.trim(),
 
-        state:
-            state.trim(),
+        state: state.trim(),
 
-        pincode:
-            Number(pincode),
+        pincode: Number(pincode),
 
         phone_number:
             phone_number.trim(),
 
-        isDefault:
-            isDefault
+        isDefault: isDefault
     });
 
 
@@ -266,33 +462,33 @@ const addAddress = async (userId, body) => {
         statusCode: 200,
 
         message:
-            "Address saved successfully!",
+            "Address added successfully",
 
-        redirect:
-            "/addresses"
+        redirect: "/addresses"
     };
 };
 
 
-// =====================================================
+// ======================================================
 // EDIT ADDRESS
-// =====================================================
+// ======================================================
 
 const editAddress = async (userId, body) => {
 
-    // 1. Check login
+    // Check login
     if (!userId) {
 
         return {
+
             success: false,
+
             statusCode: 401,
-            message:
-                "Please sign in to edit address."
+
+            message: "Please login first"
         };
     }
 
 
-    // 2. Get values
     const {
         addressId,
         name,
@@ -308,19 +504,21 @@ const editAddress = async (userId, body) => {
     } = body;
 
 
-    // 3. Check address ID
+    // Check address ID
     if (!addressId) {
 
         return {
+
             success: false,
+
             statusCode: 400,
-            message:
-                "Address ID is required."
+
+            message: "Address ID is required"
         };
     }
 
 
-    // 4. Required fields
+    // Required fields
     if (
         !name ||
         !phone_number ||
@@ -330,56 +528,61 @@ const editAddress = async (userId, body) => {
     ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Name, phone, city, state and pincode are required."
+                "Name, phone, city, state and pincode are required"
         };
     }
 
 
-    // 5. Phone validation
-    const phoneRegex =
-        /^[0-9]{10}$/;
-
-
-    if (!phoneRegex.test(
-        phone_number.trim()
-    )) {
+    // Phone validation
+    if (
+        !/^[0-9]{10}$/.test(
+            phone_number.trim()
+        )
+    ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Please enter a valid 10-digit phone number."
+                "Enter a valid 10 digit phone number"
         };
     }
 
 
-    // 6. Pincode validation
-    const pincodeRegex =
-        /^[0-9]{6}$/;
-
-
-    if (!pincodeRegex.test(
-        pincode.toString().trim()
-    )) {
+    // Pincode validation
+    if (
+        !/^[0-9]{6}$/.test(
+            pincode.toString().trim()
+        )
+    ) {
 
         return {
+
             success: false,
+
             statusCode: 400,
+
             message:
-                "Please enter a valid 6-digit pincode."
+                "Enter a valid 6 digit pincode"
         };
     }
 
 
-    // 7. Address type
+    // Address type
     let addressType =
-        (type || label || "")
-        .toString()
-        .trim()
-        .toUpperCase();
+        (type || label || "HOME")
+            .toString()
+            .trim()
+            .toUpperCase();
 
 
     if (
@@ -388,49 +591,47 @@ const editAddress = async (userId, body) => {
         addressType !== "OTHER"
     ) {
 
-        addressType =
-            addressType
-                ? "OTHER"
-                : "HOME";
+        addressType = "OTHER";
     }
 
 
-    // 8. Update address
-    const updatedAddress =
+    // Update address
+    const address =
         await Address.findOneAndUpdate(
 
             {
                 _id: addressId,
+
                 user_id: userId
             },
 
             {
-                name:
-                    name.trim(),
 
-                label:
-                    label?.trim(),
+                name: name.trim(),
 
-                type:
-                    addressType,
+                label: label
+                    ? label.trim()
+                    : "",
 
-                house_number:
-                    house_number?.trim(),
+                type: addressType,
 
-                locality:
-                    locality?.trim(),
+                house_number: house_number
+                    ? house_number.trim()
+                    : "",
 
-                street:
-                    street?.trim(),
+                locality: locality
+                    ? locality.trim()
+                    : "",
 
-                city:
-                    city.trim(),
+                street: street
+                    ? street.trim()
+                    : "",
 
-                state:
-                    state.trim(),
+                city: city.trim(),
 
-                pincode:
-                    Number(pincode),
+                state: state.trim(),
+
+                pincode: Number(pincode),
 
                 phone_number:
                     phone_number.trim()
@@ -442,14 +643,16 @@ const editAddress = async (userId, body) => {
         );
 
 
-    // 9. Address not found
-    if (!updatedAddress) {
+    // Address not found
+    if (!address) {
 
         return {
+
             success: false,
+
             statusCode: 404,
-            message:
-                "Address not found."
+
+            message: "Address not found"
         };
     }
 
@@ -461,64 +664,578 @@ const editAddress = async (userId, body) => {
         statusCode: 200,
 
         message:
-            "Address updated successfully!",
+            "Address updated successfully",
 
-        redirect:
-            "/addresses"
+        redirect: "/addresses"
     };
 };
 
 
-/**
- * Get available coupons for user
- */
+// ======================================================
+// GET AVAILABLE COUPONS
+// ======================================================
+
 const getAvailableCoupons = async (userId) => {
+
     try {
-        // For now, return empty array until coupon system is fully implemented
-        return [];
+
+        const couponService = require("./coupon.service");
         
-        /* TODO: Implement when coupon system is ready
-        const now = new Date();
-        const Coupon = require("../../models/couponModel");
+        // Use the couponService to get available coupons
+        const coupons = await couponService.getAvailableCoupons(userId);
+        
+        return coupons;
 
-        const coupons = await Coupon.find({
-            validFrom: { $lte: now },
-            validTo: { $gte: now },
-            isActive: true
-        }).select("code description discountType discountValue minimumPurchase maxDiscount usageLimitPerUser usedBy").lean();
-
-        return coupons.map(coupon => {
-            const userUsage = coupon.usedBy?.find(user => 
-                user.userId && user.userId.toString() === userId?.toString()
-            );
-            const timesUsed = userUsage ? userUsage.count : 0;
-            const isUsed = timesUsed >= coupon.usageLimitPerUser;
-
-            return {
-                code: coupon.code,
-                description: coupon.description,
-                discountType: coupon.discountType,
-                discountValue: coupon.discountValue,
-                minimumPurchase: coupon.minimumPurchase,
-                maxDiscount: coupon.maxDiscount,
-                isUsed: isUsed,
-                timesUsed: timesUsed,
-                usageLimit: coupon.usageLimitPerUser
-            };
-        });
-        */
     } catch (error) {
-        console.error("getAvailableCoupons error:", error);
+
+        console.error(
+            "Coupon error:",
+            error
+        );
+
         return [];
     }
 };
 
 
+// ======================================================
+// EXPORT
+// ======================================================
+
 module.exports = {
 
     checkout,
+
     addAddress,
+
     editAddress,
+
     getAvailableCoupons
 
 };
+
+
+// const userModel = require("../../models/userModel");
+// const Address = require("../../models/addressModel");
+// const Cart = require("../../models/cartModel");
+// const Product = require("../../models/productModel");
+
+// /**
+//  * Simplified checkout - get cart data and addresses
+//  */
+// const checkout = async (userId, session) => {
+//     try {
+//         // 1. Get user
+//         const user = await userModel.findById(userId);
+//         if (!user) {
+//             return { success: false };
+//         }
+
+//         // 2. Get user addresses
+//         const addresses = await Address.find({ user_id: userId }).lean();
+
+//         // 3. Get cart with populated products
+//         const cart = await Cart.findOne({ userId })
+//             .populate({
+//                 path: 'items.productId',
+//                 select: 'name brand images variants'
+//             });
+
+//         if (!cart || !cart.items || cart.items.length === 0) {
+//             return { success: false };
+//         }
+
+//         // 4. Prepare products for checkout
+//         const products = [];
+//         let subtotal = 0;
+
+//         for (const item of cart.items) {
+//             const product = item.productId;
+//             if (!product) continue;
+
+//             // Find variant
+//             const variant = product.variants.id(item.variantId);
+//             if (!variant) continue;
+
+//             // Find size
+//             const sizeItem = variant.sizes.find(s => s.size === item.size);
+//             if (!sizeItem) continue;
+
+//             const itemTotal = variant.salePrice * item.quantity;
+//             subtotal += itemTotal;
+
+//             products.push({
+//                 productId: product._id,
+//                 variantId: variant._id,
+//                 name: product.name,
+//                 brand: product.brand,
+//                 image: variant.images && variant.images.length > 0 ? variant.images[0] : 
+//                        (product.images && product.images.length > 0 ? product.images[0] : null),
+//                 color: variant.color,
+//                 size: item.size,
+//                 quantity: item.quantity,
+//                 price: variant.salePrice,
+//                 originalPrice: variant.regularPrice,
+//                 discount: variant.regularPrice > variant.salePrice ? 
+//                     Math.round(((variant.regularPrice - variant.salePrice) / variant.regularPrice) * 100) : 0,
+//                 total: itemTotal,
+//                 stock: sizeItem.stock
+//             });
+//         }
+
+//         // 5. Calculate shipping (free over ₹500)
+//         const shipping = subtotal >= 500 ? 0 : 50;
+
+//         // 6. Calculate total
+//         const total = subtotal + shipping;
+
+//         // 7. Return data for checkout page
+//         return {
+//             success: true,
+//             data: {
+//                 name: user.firstName || "", // Added for checkout view
+//                 userEmail: user.email || "",
+//                 userPhone: user.phoneNumber || "",
+//                 addresses: addresses,
+//                 products: products,
+//                 subtotal: Math.round(subtotal),
+//                 shipping: Math.round(shipping),
+//                 total: Math.round(total),
+//                 razorpayKeyId: process.env.RAZORPAY_KEY_ID || "",
+//                 couponDiscount: 0,
+//                 appliedCoupon: null,
+//                 couponValidationMessage: ""
+//             }
+//         };
+
+//     } catch (error) {
+//         console.error("Checkout service error:", error);
+//         return { success: false };
+//     }
+// };
+
+
+// // =====================================================
+// // ADD ADDRESS
+// // =====================================================
+
+// const addAddress = async (userId, body) => {
+
+//     // 1. Check login
+//     if (!userId) {
+
+//         return {
+//             success: false,
+//             statusCode: 401,
+//             message:
+//                 "Please sign in to save an address."
+//         };
+//     }
+
+
+//     // 2. Get values
+//     const {
+//         name,
+//         label,
+//         type,
+//         house_number,
+//         locality,
+//         street,
+//         city,
+//         state,
+//         pincode,
+//         phone_number
+//     } = body;
+
+
+//     // 3. Required fields
+//     if (
+//         !name ||
+//         !phone_number ||
+//         !city ||
+//         !state ||
+//         !pincode
+//     ) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Name, phone, city, state and pincode are required."
+//         };
+//     }
+
+
+//     // 4. Phone validation
+//     const phoneRegex =
+//         /^[0-9]{10}$/;
+
+
+//     if (!phoneRegex.test(
+//         phone_number.trim()
+//     )) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Please enter a valid 10-digit phone number."
+//         };
+//     }
+
+
+//     // 5. Pincode validation
+//     const pincodeRegex =
+//         /^[0-9]{6}$/;
+
+
+//     if (!pincodeRegex.test(
+//         pincode.toString().trim()
+//     )) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Please enter a valid 6-digit pincode."
+//         };
+//     }
+
+
+//     // 6. Address type
+//     let addressType =
+//         (type || label || "")
+//         .toString()
+//         .trim()
+//         .toUpperCase();
+
+
+//     if (
+//         addressType !== "HOME" &&
+//         addressType !== "WORK" &&
+//         addressType !== "OTHER"
+//     ) {
+
+//         addressType =
+//             addressType
+//                 ? "OTHER"
+//                 : "HOME";
+//     }
+
+
+//     // 7. Check address count
+//     const addressCount =
+//         await Address.countDocuments({
+//             user_id: userId
+//         });
+
+
+//     // First address = default
+//     const isDefault =
+//         addressCount === 0;
+
+
+//     // 8. Save address
+//     await Address.create({
+
+//         user_id:
+//             userId,
+
+//         name:
+//             name.trim(),
+
+//         label:
+//             label?.trim(),
+
+//         type:
+//             addressType,
+
+//         house_number:
+//             house_number?.trim(),
+
+//         locality:
+//             locality?.trim(),
+
+//         street:
+//             street?.trim(),
+
+//         city:
+//             city.trim(),
+
+//         state:
+//             state.trim(),
+
+//         pincode:
+//             Number(pincode),
+
+//         phone_number:
+//             phone_number.trim(),
+
+//         isDefault:
+//             isDefault
+//     });
+
+
+//     return {
+
+//         success: true,
+
+//         statusCode: 200,
+
+//         message:
+//             "Address saved successfully!",
+
+//         redirect:
+//             "/addresses"
+//     };
+// };
+
+
+// // =====================================================
+// // EDIT ADDRESS
+// // =====================================================
+
+// const editAddress = async (userId, body) => {
+
+//     // 1. Check login
+//     if (!userId) {
+
+//         return {
+//             success: false,
+//             statusCode: 401,
+//             message:
+//                 "Please sign in to edit address."
+//         };
+//     }
+
+
+//     // 2. Get values
+//     const {
+//         addressId,
+//         name,
+//         label,
+//         type,
+//         house_number,
+//         locality,
+//         street,
+//         city,
+//         state,
+//         pincode,
+//         phone_number
+//     } = body;
+
+
+//     // 3. Check address ID
+//     if (!addressId) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Address ID is required."
+//         };
+//     }
+
+
+//     // 4. Required fields
+//     if (
+//         !name ||
+//         !phone_number ||
+//         !city ||
+//         !state ||
+//         !pincode
+//     ) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Name, phone, city, state and pincode are required."
+//         };
+//     }
+
+
+//     // 5. Phone validation
+//     const phoneRegex =
+//         /^[0-9]{10}$/;
+
+
+//     if (!phoneRegex.test(
+//         phone_number.trim()
+//     )) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Please enter a valid 10-digit phone number."
+//         };
+//     }
+
+
+//     // 6. Pincode validation
+//     const pincodeRegex =
+//         /^[0-9]{6}$/;
+
+
+//     if (!pincodeRegex.test(
+//         pincode.toString().trim()
+//     )) {
+
+//         return {
+//             success: false,
+//             statusCode: 400,
+//             message:
+//                 "Please enter a valid 6-digit pincode."
+//         };
+//     }
+
+
+//     // 7. Address type
+//     let addressType =
+//         (type || label || "")
+//         .toString()
+//         .trim()
+//         .toUpperCase();
+
+
+//     if (
+//         addressType !== "HOME" &&
+//         addressType !== "WORK" &&
+//         addressType !== "OTHER"
+//     ) {
+
+//         addressType =
+//             addressType
+//                 ? "OTHER"
+//                 : "HOME";
+//     }
+
+
+//     // 8. Update address
+//     const updatedAddress =
+//         await Address.findOneAndUpdate(
+
+//             {
+//                 _id: addressId,
+//                 user_id: userId
+//             },
+
+//             {
+//                 name:
+//                     name.trim(),
+
+//                 label:
+//                     label?.trim(),
+
+//                 type:
+//                     addressType,
+
+//                 house_number:
+//                     house_number?.trim(),
+
+//                 locality:
+//                     locality?.trim(),
+
+//                 street:
+//                     street?.trim(),
+
+//                 city:
+//                     city.trim(),
+
+//                 state:
+//                     state.trim(),
+
+//                 pincode:
+//                     Number(pincode),
+
+//                 phone_number:
+//                     phone_number.trim()
+//             },
+
+//             {
+//                 new: true
+//             }
+//         );
+
+
+//     // 9. Address not found
+//     if (!updatedAddress) {
+
+//         return {
+//             success: false,
+//             statusCode: 404,
+//             message:
+//                 "Address not found."
+//         };
+//     }
+
+
+//     return {
+
+//         success: true,
+
+//         statusCode: 200,
+
+//         message:
+//             "Address updated successfully!",
+
+//         redirect:
+//             "/addresses"
+//     };
+// };
+
+
+// /**
+//  * Get available coupons for user
+//  */
+// const getAvailableCoupons = async (userId) => {
+//     try {
+//         // For now, return empty array until coupon system is fully implemented
+//         return [];
+        
+//         /* TODO: Implement when coupon system is ready
+//         const now = new Date();
+//         const Coupon = require("../../models/couponModel");
+
+//         const coupons = await Coupon.find({
+//             validFrom: { $lte: now },
+//             validTo: { $gte: now },
+//             isActive: true
+//         }).select("code description discountType discountValue minimumPurchase maxDiscount usageLimitPerUser usedBy").lean();
+
+//         return coupons.map(coupon => {
+//             const userUsage = coupon.usedBy?.find(user => 
+//                 user.userId && user.userId.toString() === userId?.toString()
+//             );
+//             const timesUsed = userUsage ? userUsage.count : 0;
+//             const isUsed = timesUsed >= coupon.usageLimitPerUser;
+
+//             return {
+//                 code: coupon.code,
+//                 description: coupon.description,
+//                 discountType: coupon.discountType,
+//                 discountValue: coupon.discountValue,
+//                 minimumPurchase: coupon.minimumPurchase,
+//                 maxDiscount: coupon.maxDiscount,
+//                 isUsed: isUsed,
+//                 timesUsed: timesUsed,
+//                 usageLimit: coupon.usageLimitPerUser
+//             };
+//         });
+//         */
+//     } catch (error) {
+//         console.error("getAvailableCoupons error:", error);
+//         return [];
+//     }
+// };
+
+
+// module.exports = {
+
+//     checkout,
+//     addAddress,
+//     editAddress,
+//     getAvailableCoupons
+
+// };

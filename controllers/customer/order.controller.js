@@ -161,15 +161,23 @@ const requestReturn = async (req, res) => {
 
 const downloadInvoice = async (req, res) => {
     try {
-        await orderService.downloadInvoice(
+        const result = await orderService.downloadInvoice(
             req.params.orderId,
-            req.session.userId,
-            res
+            req.session.userId
         );
+
+        if (!result.success) {
+            return res.status(404).send("Invoice not found");
+        }
+
+        // Set PDF headers
+        res.setHeader('Content-Type', result.contentType || 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${result.fileName}"`);
+        
+        return res.send(result.invoice);
 
     } catch (error) {
         console.error("Invoice error:", error);
-
         res.status(500).send("Error generating invoice");
     }
 };

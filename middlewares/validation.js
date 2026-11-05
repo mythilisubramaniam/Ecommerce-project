@@ -5,6 +5,7 @@ const sanitizeInput = (input) => {
         return input.replace(/[<>]/g, '');
     }
     return input;
+    
 };
 
 // Validate cart input

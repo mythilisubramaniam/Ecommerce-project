@@ -131,12 +131,12 @@
         <% } %>
 
         <!-- Upload area -->
-        <div class="upload-area" onclick="document.getElementById('imageInput').click()">
+        <div class="upload-area" id="uploadArea" onclick="document.getElementById('imageInput').click()">
           <i class="fas fa-cloud-upload-alt fa-2x text-muted mb-2"></i>
-          <p class="mb-0 text-muted">Click to select images</p>
-          <small class="text-muted">JPG, PNG, WebP — max 5MB each</small>
+          <p class="mb-0"><strong>Click to select</strong> or <strong>drag & drop</strong> images</p>
+          <small class="text-muted">JPG, PNG, WebP — max 5MB each | Select multiple images at once</small>
         </div>
-        <input type="file" id="imageInput" accept="image/*" multiple style="display:none">
+        <input type="file" id="imageInput" accept="image/jpeg,image/jpg,image/png,image/webp" multiple style="display:none">
 
         <!-- New image previews -->
         <div class="preview-container" id="newPreviews"></div>
@@ -156,14 +156,19 @@
   <div class="modal-dialog modal-dialog-centered modal-lg">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">Crop Image</h5>
+        <h5 class="modal-title">Crop Image (<span id="currentImageNum">1</span>/<span id="totalImages">1</span>)</h5>
       </div>
       <div class="modal-body text-center">
         <img id="cropperImg" src="" style="max-width:100%; max-height:400px;">
       </div>
       <div class="modal-footer">
-        <button class="btn btn-secondary" id="skipCropBtn">Skip Crop</button>
-        <button class="btn btn-dark" id="applyCropBtn">Crop & Use</button>
+        <button class="btn btn-warning" id="skipAllBtn">
+          <i class="fas fa-forward"></i> Skip All & Use Original
+        </button>
+        <button class="btn btn-secondary" id="skipCropBtn">Skip This</button>
+        <button class="btn btn-dark" id="applyCropBtn">
+          <i class="fas fa-crop"></i> Crop & Next
+        </button>
       </div>
     </div>
   </div>
@@ -198,6 +203,11 @@
     }
     var file = pendingFiles[pendingIndex];
     currentOriginalFile = file;
+    
+    // Update progress counter
+    document.getElementById('currentImageNum').textContent = pendingIndex + 1;
+    document.getElementById('totalImages').textContent = pendingFiles.length;
+    
     var reader = new FileReader();
     reader.onload = function(e) {
       document.getElementById('cropperImg').src = e.target.result;
@@ -217,10 +227,17 @@
   // Apply crop
   document.getElementById('applyCropBtn').addEventListener('click', function() {
     if (!cropper) return;
+    
+    var btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+    
     cropper.getCroppedCanvas({ width: 800, height: 800 }).toBlob(function(blob) {
       addCroppedImage(blob);
       cropModal.hide();
       if (cropper) { cropper.destroy(); cropper = null; }
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fas fa-crop"></i> Crop & Next';
       pendingIndex++;
       processNextFile();
     }, 'image/jpeg', 0.9);
@@ -233,6 +250,22 @@
     if (cropper) { cropper.destroy(); cropper = null; }
     pendingIndex++;
     processNextFile();
+  });
+  
+  // Skip ALL — use all originals without cropping
+  document.getElementById('skipAllBtn').addEventListener('click', function() {
+    cropModal.hide();
+    if (cropper) { cropper.destroy(); cropper = null; }
+    
+    // Add remaining files without cropping
+    for (var i = pendingIndex; i < pendingFiles.length; i++) {
+      addCroppedImage(pendingFiles[i]);
+    }
+    
+    // Reset
+    pendingFiles = [];
+    pendingIndex = 0;
+    updateImageCount();
   });
 
   function addCroppedImage(blob) {
@@ -538,6 +571,69 @@
       btn.innerHTML = '<i class="fas fa-save me-1"></i>' + (isEdit ? 'Update Product' : 'Add Product');
     });
   });
+  
+  // ── Drag & Drop Support ───────────────────────────────────────────────────
+  var uploadArea = document.getElementById('uploadArea');
+  
+  ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    uploadArea.addEventListener(eventName, preventDefaults, false);
+  });
+  
+  function preventDefaults(e) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  
+  ['dragenter', 'dragover'].forEach(eventName => {
+    uploadArea.addEventListener(eventName, function() {
+      this.style.borderColor = '#212529';
+      this.style.background = '#f8f9fa';
+    }, false);
+  });
+  
+  ['dragleave', 'drop'].forEach(eventName => {
+    uploadArea.addEventListener(eventName, function() {
+      this.style.borderColor = '#adb5bd';
+      this.style.background = 'transparent';
+    }, false);
+  });
+  
+  uploadArea.addEventListener('drop', function(e) {
+    var dt = e.dataTransfer;
+    var files = dt.files;
+    handleFiles(files);
+  }, false);
+  
+  function handleFiles(files) {
+    files = Array.from(files);
+    
+    // Validate file types
+    var invalidFiles = files.filter(f => {
+      return !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(f.type);
+    });
+    
+    if (invalidFiles.length > 0) {
+      document.getElementById('imageError').textContent = 
+        'Invalid file type(s). Only JPG, PNG, WebP allowed.';
+      return;
+    }
+    
+    // Validate file sizes
+    var oversizedFiles = files.filter(f => f.size > 5 * 1024 * 1024);
+    if (oversizedFiles.length > 0) {
+      document.getElementById('imageError').textContent = 
+        oversizedFiles.length + ' file(s) exceed 5MB size limit.';
+      return;
+    }
+    
+    // Clear error
+    document.getElementById('imageError').textContent = '';
+    
+    // Process files
+    pendingFiles = files;
+    pendingIndex = 0;
+    processNextFile();
+  }
 </script>
 </body>
 </html>

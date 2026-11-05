@@ -1,55 +1,115 @@
+
 const Order = require("../../models/orderModel");
 const User = require("../../models/userModel");
-const Product = require("../../models/productModel");
+const WalletTransaction = require("../../models/walletModel");
 
-/**
- * Get paginated order list with search, filter, and sort
- */
-const getOrderList = async ({ page = 1, limit = 10, search = "", status = "", sortBy = "ordered_at", sortOrder = "desc" }) => {
+
+// Get order list with search, filter, sort and pagination
+const getOrderList = async ({
+    page = 1,
+    limit = 10,
+    search = "",
+    status = "",
+    sortBy = "ordered_at",
+    sortOrder = "desc"
+}) => {
+
     const skip = (page - 1) * limit;
 
-    // Build query
     const query = {};
+    
+//code check
+  
 
-    // Search by order number or user name
+//     const user= await  User.findOne({
+            
+//                 firstName: /^Mythili$/i ,
+//                 lastName:  /^s$/i  
+        
+//         }).select("_id");
+//   if(user){
+//     query.user_id=user._id;
+//   }else{
+//     return {
+//          orders:[],
+//         currentPage: page,
+//         totalPages:0,
+//         totalOrders:0
+
+//     }
+//   }
+
+// const orders1=await Order.find({})
+// let topProducts={};
+// for(const order of orders1){
+//     for(const item of order.products){
+//   if(topProducts[item.name]){
+//     topProducts[item.name]+=item.quantity;
+//   }else{
+//     topProducts[item.name]=item.quantity;
+//   }
+//     }
+// }
+// let result= Object.entries(topProducts).map(([name,quantity])=>({name,quantity}))
+// result.sort((a,b)=>b.quantity-a.quantity)
+//  result=result.slice(0,10);
+//  console.table(result);
+
+
+    // Search by order number or user details
     if (search) {
+
+        const searchRegex = new RegExp(search, "i");
+
         const users = await User.find({
             $or: [
-                { firstName: new RegExp(search, "i") },
-                { lastName: new RegExp(search, "i") },
-                { email: new RegExp(search, "i") }
+                { firstName: searchRegex },
+                { lastName: searchRegex },
+                { email: searchRegex }
             ]
         }).select("_id");
 
-        const userIds = users.map(u => u._id);
+        const userIds = [];
+
+        for (const user of users) {
+            userIds.push(user._id);
+        }
 
         query.$or = [
-            { order_number: new RegExp(search, "i") },
+            { order_number: searchRegex },
             { user_id: { $in: userIds } }
         ];
     }
-
+   
     // Filter by status
+    // query.status = "CANCELLED";
     if (status) {
         query.status = status;
     }
 
-    // Build sort object
+    // Sort
     const sort = {};
-    sort[sortBy] = sortOrder === "desc" ? -1 : 1;
 
-    // Get total count
+    if (sortOrder === "desc") {
+        sort[sortBy] = -1;
+    } else {
+        sort[sortBy] = 1;
+    }
+
+    // Total orders
     const totalOrders = await Order.countDocuments(query);
 
     // Get orders
     const orders = await Order.find(query)
-        .populate("user_id", "firstName lastName email phoneNumber")
+        .populate(
+            "user_id",
+            "firstName lastName email phoneNumber"
+        )
         .sort(sort)
         .skip(skip)
         .limit(limit)
         .lean();
 
-    // Calculate pagination
     const totalPages = Math.ceil(totalOrders / limit);
 
     return {
@@ -60,214 +120,353 @@ const getOrderList = async ({ page = 1, limit = 10, search = "", status = "", so
     };
 };
 
-/**
- * Get order details by ID
- */
+
+// Get order details
 const getOrderDetail = async (orderId) => {
+
     const order = await Order.findById(orderId)
-        .populate("user_id", "firstName lastName email phoneNumber")
+        .populate(
+            "user_id",
+            "firstName lastName email phoneNumber"
+        )
         .lean();
 
     if (!order) {
-        throw new Error("Order not found");
-    }
-
-    // Populate product details for each item
-    for (let product of order.products) {
-        // Note: The order model references 'product_variation' which doesn't exist
-        // We'll need to handle this gracefully
-        product.productDetails = null;
+        throw new Error("ORDER_NOT_FOUND");
     }
 
     return order;
 };
 
-/**
- * Update overall order status
- */
+
+// Update complete order status
 const updateOrderStatus = async (orderId, newStatus) => {
+
     const validStatuses = [
-        'PENDING', 'ORDERED', 'SHIPPED', 'OUT_FOR_DELIVERY', 
-        'DELIVERED', 'CANCELLED', 'RETURNED', 'IN_PROGRESS',
-        'PARTIALLY_DELIVERED', 'PARTIALLY_SHIPPED'
+        "PENDING",
+        "ORDERED",
+        "SHIPPED",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED",
+        "CANCELLED",
+        "RETURNED",
+        "IN_PROGRESS",
+        "PARTIALLY_DELIVERED",
+        "PARTIALLY_SHIPPED"
     ];
 
     if (!validStatuses.includes(newStatus)) {
-        throw new Error("Invalid status");
+        throw new Error("INVALID_ORDER_STATUS");
     }
 
     const order = await Order.findById(orderId);
+
     if (!order) {
-        throw new Error("Order not found");
+        throw new Error("ORDER_NOT_FOUND");
     }
 
     order.status = newStatus;
 
-    // If delivered, set delivered_at timestamp
-    if (newStatus === "DELIVERED" && !order.delivered_at) {
-        order.delivered_at = new Date();
-        
-        // Update all product statuses to DELIVERED
-        order.products.forEach(product => {
-            if (product.status !== "CANCELLED" && product.status !== "RETURNED") {
+    // When order is delivered
+    if (newStatus === "DELIVERED") {
+
+        if (!order.delivered_at) {
+            order.delivered_at = new Date();
+        }
+
+        for (const product of order.products) {
+
+            if (
+                product.status !== "CANCELLED" &&
+                product.status !== "RETURNED"
+            ) {
                 product.status = "DELIVERED";
             }
-        });
+        }
     }
 
-    // If cancelled, update all products
+    // When order is cancelled
     if (newStatus === "CANCELLED") {
-        order.products.forEach(product => {
-            if (product.status !== "DELIVERED" && product.status !== "RETURNED") {
+
+        for (const product of order.products) {
+
+            if (
+                product.status !== "DELIVERED" &&
+                product.status !== "RETURNED"
+            ) {
                 product.status = "CANCELLED";
             }
-        });
-        
-        // TODO: Restore stock for cancelled items
+        }
+
+        order.cancelled_at = new Date();
     }
 
     await order.save();
+
     return order;
 };
 
-/**
- * Update individual product status within an order
- */
-const updateProductStatus = async (orderId, productId, newStatus) => {
+
+// Update individual product status
+const updateProductStatus = async (
+    orderId,
+    productId,
+    newStatus
+) => {
+
     const validProductStatuses = [
-        'ORDERED', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED',
-        'CANCELLED', 'RETURN_REQUESTED', 'RETURNED'
+        "ORDERED",
+        "SHIPPED",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED",
+        "CANCELLED",
+        "RETURN_REQUESTED",
+        "RETURNED"
     ];
 
     if (!validProductStatuses.includes(newStatus)) {
-        throw new Error("Invalid product status");
+        throw new Error("INVALID_PRODUCT_STATUS");
     }
 
     const order = await Order.findById(orderId);
+
     if (!order) {
-        throw new Error("Order not found");
+        throw new Error("ORDER_NOT_FOUND");
     }
 
     const product = order.products.id(productId);
+
     if (!product) {
-        throw new Error("Product not found in order");
+        throw new Error("ORDER_PRODUCT_NOT_FOUND");
     }
 
     product.status = newStatus;
 
-    // Update overall order status based on product statuses
-    const allStatuses = order.products.map(p => p.status);
-    
-    if (allStatuses.every(s => s === "DELIVERED")) {
-        order.status = "DELIVERED";
-        order.delivered_at = new Date();
-    } else if (allStatuses.every(s => s === "CANCELLED")) {
-        order.status = "CANCELLED";
-    } else if (allStatuses.every(s => s === "RETURNED")) {
-        order.status = "RETURNED";
-    } else if (allStatuses.some(s => s === "DELIVERED") && allStatuses.some(s => s !== "DELIVERED")) {
-        order.status = "PARTIALLY_DELIVERED";
-    } else if (allStatuses.some(s => s === "SHIPPED") && allStatuses.some(s => s !== "SHIPPED")) {
-        order.status = "PARTIALLY_SHIPPED";
-    } else if (allStatuses.every(s => s === "SHIPPED")) {
-        order.status = "SHIPPED";
-    } else if (allStatuses.every(s => s === "OUT_FOR_DELIVERY")) {
-        order.status = "OUT_FOR_DELIVERY";
-    }
-
-    // TODO: If cancelled, restore stock
+    // Update overall order status
+    updateOverallOrderStatus(order);
 
     await order.save();
+
     return order;
 };
 
-/**
- * Cancel entire order
- */
-const cancelOrder = async (orderId, reason = "") => {
-    const order = await Order.findById(orderId);
-    if (!order) {
-        throw new Error("Order not found");
+
+// Update overall order status
+const updateOverallOrderStatus = (order) => {
+
+    const products = order.products;
+
+    if (products.length === 0) {
+        return;
     }
 
-    if (order.status === "DELIVERED" || order.status === "CANCELLED") {
-        throw new Error("Cannot cancel delivered or already cancelled order");
+    let deliveredCount = 0;
+    let shippedCount = 0;
+    let outForDeliveryCount = 0;
+    let cancelledCount = 0;
+    let returnedCount = 0;
+
+    for (const product of products) {
+
+        if (product.status === "DELIVERED") {
+            deliveredCount++;
+        }
+
+        if (product.status === "SHIPPED") {
+            shippedCount++;
+        }
+
+        if (product.status === "OUT_FOR_DELIVERY") {
+            outForDeliveryCount++;
+        }
+
+        if (product.status === "CANCELLED") {
+            cancelledCount++;
+        }
+
+        if (product.status === "RETURNED") {
+            returnedCount++;
+        }
+    }
+
+    // All products delivered
+    if (deliveredCount === products.length) {
+
+        order.status = "DELIVERED";
+
+        if (!order.delivered_at) {
+            order.delivered_at = new Date();
+        }
+
+        return;
+    }
+
+    // All products cancelled
+    if (cancelledCount === products.length) {
+        order.status = "CANCELLED";
+        return;
+    }
+
+    // All products returned
+    if (returnedCount === products.length) {
+        order.status = "RETURNED";
+        return;
+    }
+
+    // Some products delivered
+    if (deliveredCount > 0) {
+        order.status = "PARTIALLY_DELIVERED";
+        return;
+    }
+
+    // Some products shipped
+    if (shippedCount > 0) {
+        order.status = "PARTIALLY_SHIPPED";
+        return;
+    }
+
+    // All products shipped
+    if (shippedCount === products.length) {
+        order.status = "SHIPPED";
+        return;
+    }
+
+    // All products out for delivery
+    if (outForDeliveryCount === products.length) {
+        order.status = "OUT_FOR_DELIVERY";
+        return;
+    }
+
+    order.status = "IN_PROGRESS";
+};
+
+
+// Cancel complete order
+const cancelOrder = async (orderId, reason = "") => {
+
+    const order = await Order.findById(orderId);
+
+    if (!order) {
+        throw new Error("ORDER_NOT_FOUND");
+    }
+
+    // Already delivered
+    if (order.status === "DELIVERED") {
+        throw new Error("ORDER_ALREADY_DELIVERED");
+    }
+
+    // Already cancelled
+    if (order.status === "CANCELLED") {
+        throw new Error("ORDER_ALREADY_CANCELLED");
     }
 
     order.status = "CANCELLED";
-    order.products.forEach(product => {
-        if (product.status !== "DELIVERED") {
+
+    // Cancel all active products
+    for (const product of order.products) {
+
+        if (
+            product.status !== "DELIVERED" &&
+            product.status !== "RETURNED"
+        ) {
             product.status = "CANCELLED";
         }
-    });
+    }
 
-    order.notes = reason ? `Cancellation reason: ${reason}` : order.notes;
+    // Save cancellation reason
+    if (reason) {
+        order.notes = `Cancellation reason: ${reason}`;
+    }
 
-    // TODO: Restore stock for all cancelled items
-    // TODO: Process refund if payment was completed
+    order.cancelled_at = new Date();
 
     await order.save();
+
     return order;
 };
 
-/**
- * Verify return request (approve or reject)
- */
-const verifyReturn = async (orderId, productId, approved, refundAmount = 0) => {
+
+// Verify return request
+const verifyReturn = async (
+    orderId,
+    productId,
+    approved,
+    refundAmount = 0
+) => {
+
     const order = await Order.findById(orderId);
+
     if (!order) {
-        throw new Error("Order not found");
+        throw new Error("ORDER_NOT_FOUND");
     }
 
     const product = order.products.id(productId);
+
     if (!product) {
-        throw new Error("Product not found in order");
+        throw new Error("ORDER_PRODUCT_NOT_FOUND");
     }
 
+    // Check return request
     if (product.status !== "RETURN_REQUESTED") {
-        throw new Error("No return request found for this product");
+        throw new Error("NO_RETURN_REQUEST");
     }
 
+    // Create return details if missing
+    if (!product.return_details) {
+        product.return_details = {};
+    }
+
+    // Approve return
     if (approved) {
+
         product.status = "RETURNED";
+
         product.return_details.status = "APPROVED";
-        product.return_details.refundAmount = refundAmount || product.price * product.quantity;
-        
-        // Refund to user wallet
-        const User = require("../../models/userModel");
-        const WalletTransaction = require("../../models/walletModel");
-        
+
+        let refund = refundAmount;
+
+        if (!refund || refund <= 0) {
+            refund = product.price * product.quantity;
+        }
+
+        product.return_details.refundAmount = refund;
+
+        // Find user
         const user = await User.findById(order.user_id);
+
         if (user) {
-            const refundAmt = product.return_details.refundAmount;
-            user.wallet = (user.wallet || 0) + refundAmt;
+
+            user.wallet = (user.wallet || 0) + refund;
+
             await user.save();
-            
+
             // Create wallet transaction
             await WalletTransaction.create({
                 user_id: order.user_id,
-                amount: refundAmt,
+                amount: refund,
                 type: "credit",
-                description: `Refund for returned product in Order #${order.order_number}`
+                description:
+                    `Refund for returned product in Order #${order.order_number}`,
+                order_id: order._id
             });
         }
-        
-        // TODO: Restore stock
+
     } else {
-        // Reject return - keep status as DELIVERED
+
+        // Reject return
         product.status = "DELIVERED";
+
         product.return_details.status = "REJECTED";
     }
 
     // Update overall order status
-    const allReturned = order.products.every(p => p.status === "RETURNED");
-    if (allReturned) {
-        order.status = "RETURNED";
-    }
+    updateOverallOrderStatus(order);
 
     await order.save();
+
     return order;
 };
+
 
 module.exports = {
     getOrderList,
@@ -277,3 +476,57 @@ module.exports = {
     cancelOrder,
     verifyReturn
 };
+
+//code check
+
+//     const user= await  User.findOne({
+            
+//                 firstName: /^Mythili$/i ,
+//                 lastName:  /^s$/i  
+        
+//         }).select("_id");
+//   if(user){
+//     query.user_id=user._id;
+//   }else{
+//     return {
+//          orders:[],
+//         currentPage: page,
+//         totalPages:0,
+//         totalOrders:0
+
+//     }
+//   }
+// const orders1 = await Order.find({});
+//    const topProducts={};
+
+//    for(const order of orders1){
+//     for(const item of order.products){
+//         if(topProducts[item.name]){
+//             topProducts[item.name]+=item.quantity;
+//         }else{
+//             topProducts[item.name]=item.quantity;
+//         }
+//     }
+//    }
+//    let result= Object.entries(topProducts).map(([name,quantity])=>({name,quantity}))
+//     result.sort((a,b)=>b.quantity-a.quantity);
+//    result= result.slice(0,10);
+//     console.table(result);
+
+// const orders1=await Order.find({})
+// let topProducts={};
+// for(const order of orders1){
+//     for(const item of order.products){
+//   if(topProducts[item.name]){
+//     topProducts[item.name]+=item.quantity;
+//   }else{
+//     topProducts[item.name]=item.quantity;
+//   }
+//     }
+// }
+// let result= Object.entries(topProducts).map(([name,quantity])=>({name,quantity}))
+// result.sort((a,b)=>b.quantity-a.quantity)
+//  result=result.slice(0,10);
+//  console.table(result);
+
+

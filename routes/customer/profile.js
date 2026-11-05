@@ -7,5 +7,6 @@ router.get("/", isLogin, profileController.loadProfile);
 router.get("/edit", isLogin, profileController.loadEditProfile);
 router.patch("/edit", isLogin, profileController.updateProfile);
 router.post("/change-password", isLogin, profileController.changePassword);
+router.patch("/update-image", isLogin, profileController.updateProfileImage);
 
 module.exports = router;
