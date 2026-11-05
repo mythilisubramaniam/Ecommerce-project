@@ -519,10 +519,6 @@
       
       window.location.href = url;
     }
-  </script>
-</body>
-</html>
-
 
     // =========================================
     // VIEW SALES BREAKDOWN
@@ -540,6 +536,147 @@
       try {
         const response = await fetch(url);
         const data = await response.json();
+
+        if (data.success) {
+          showBreakdownModal(data.breakdown);
+        } else {
+          alert('Failed to load breakdown: ' + data.message);
+        }
+      } catch (error) {
+        console.error('Breakdown error:', error);
+        alert('Error loading breakdown data');
+      }
+    }
+
+    function showBreakdownModal(breakdown) {
+      const { summary, paymentMethod, categories, topProducts } = breakdown;
+
+      // Build payment method table
+      let paymentHTML = '<div class="table-responsive"><table class="table table-bordered"><thead class="table-light"><tr><th>Payment Method</th><th>Orders</th><th>Amount</th><th>%</th></tr></thead><tbody>';
+      Object.keys(paymentMethod).forEach(method => {
+        const data = paymentMethod[method];
+        if (data.count > 0) {
+          paymentHTML += `<tr>
+            <td><i class="fas fa-${method === 'COD' ? 'money-bill' : method === 'WALLET' ? 'wallet' : 'credit-card'}"></i> ${method}</td>
+            <td>${data.count}</td>
+            <td>₹${data.amount.toLocaleString()}</td>
+            <td><span class="badge bg-primary">${data.percentage}%</span></td>
+          </tr>`;
+        }
+      });
+      paymentHTML += '</tbody></table></div>';
+
+      // Build category table
+      let categoryHTML = '<div class="table-responsive"><table class="table table-bordered"><thead class="table-light"><tr><th>Category</th><th>Products Sold</th><th>Revenue</th></tr></thead><tbody>';
+      const sortedCategories = Object.entries(categories).sort((a, b) => b[1].revenue - a[1].revenue);
+      sortedCategories.forEach(([cat, data]) => {
+        categoryHTML += `<tr>
+          <td><strong>${cat}</strong></td>
+          <td>${data.count}</td>
+          <td>₹${data.revenue.toLocaleString()}</td>
+        </tr>`;
+      });
+      categoryHTML += '</tbody></table></div>';
+
+      // Build top products table
+      let productsHTML = '<div class="table-responsive"><table class="table table-bordered"><thead class="table-light"><tr><th>#</th><th>Product</th><th>Units Sold</th><th>Revenue</th></tr></thead><tbody>';
+      topProducts.forEach((product, index) => {
+        productsHTML += `<tr>
+          <td>${index + 1}</td>
+          <td>${product.name}</td>
+          <td>${product.count}</td>
+          <td>₹${product.revenue.toLocaleString()}</td>
+        </tr>`;
+      });
+      productsHTML += '</tbody></table></div>';
+
+      const modalContent = `
+        <div style="max-width: 1000px; max-height: 80vh; overflow-y: auto;">
+          <h3 style="text-align: center; margin-bottom: 2rem; color: #0f172a;">
+            <i class="fas fa-chart-pie"></i> Sales Breakdown Analysis
+          </h3>
+
+          <!-- Summary Box -->
+          <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 2rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; text-align: center;">
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Total Orders</div>
+                <div style="font-size: 2rem; font-weight: 700;">${summary.totalOrders}</div>
+              </div>
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Products Sold</div>
+                <div style="font-size: 2rem; font-weight: 700;">${summary.totalProducts}</div>
+              </div>
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Gross Revenue</div>
+                <div style="font-size: 2rem; font-weight: 700;">₹${summary.grossRevenue.toLocaleString()}</div>
+              </div>
+            </div>
+            <hr style="border-color: rgba(255,255,255,0.3); margin: 1.5rem 0;">
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; text-align: center;">
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Offer Discounts</div>
+                <div style="font-size: 1.5rem; font-weight: 700; color: #fbbf24;">-₹${summary.offerDiscounts.toLocaleString()}</div>
+              </div>
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Coupon Discounts</div>
+                <div style="font-size: 1.5rem; font-weight: 700; color: #fbbf24;">-₹${summary.couponDiscounts.toLocaleString()}</div>
+              </div>
+              <div>
+                <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">Shipping Revenue</div>
+                <div style="font-size: 1.5rem; font-weight: 700; color: #34d399;">+₹${summary.shippingRevenue.toLocaleString()}</div>
+              </div>
+            </div>
+            <hr style="border-color: rgba(255,255,255,0.3); margin: 1.5rem 0;">
+            <div style="text-align: center;">
+              <div style="font-size: 0.85rem; opacity: 0.9; margin-bottom: 0.5rem;">NET REVENUE</div>
+              <div style="font-size: 2.5rem; font-weight: 700; color: #34d399;">₹${summary.netRevenue.toLocaleString()}</div>
+            </div>
+          </div>
+
+          <!-- Payment Method Breakdown -->
+          <div style="margin-bottom: 2rem;">
+            <h5 style="color: #0f172a; margin-bottom: 1rem; display: flex; align-items: center;">
+              <i class="fas fa-credit-card" style="margin-right: 0.5rem; color: #667eea;"></i>
+              Payment Method Breakdown
+            </h5>
+            ${paymentHTML}
+          </div>
+
+          <!-- Category Breakdown -->
+          <div style="margin-bottom: 2rem;">
+            <h5 style="color: #0f172a; margin-bottom: 1rem; display: flex; align-items: center;">
+              <i class="fas fa-tags" style="margin-right: 0.5rem; color: #667eea;"></i>
+              Category Breakdown
+            </h5>
+            ${categoryHTML}
+          </div>
+
+          <!-- Top Products -->
+          <div style="margin-bottom: 1rem;">
+            <h5 style="color: #0f172a; margin-bottom: 1rem; display: flex; align-items: center;">
+              <i class="fas fa-trophy" style="margin-right: 0.5rem; color: #f59e0b;"></i>
+              Top 10 Products
+            </h5>
+            ${productsHTML}
+          </div>
+        </div>
+      `;
+
+      Swal.fire({
+        html: modalContent,
+        width: '95%',
+        showCloseButton: true,
+        showConfirmButton: false,
+        customClass: {
+          popup: 'swal-wide'
+        }
+      });
+    }
+  </script>
+</body>
+</html>
+
 
         if (data.success) {
           showBreakdownModal(data.breakdown);
