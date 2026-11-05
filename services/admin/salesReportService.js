@@ -500,16 +500,12 @@ const getSalesBreakdown = async (query) => {
         // Get date range
         const { from, to } = getDateRange(filterType, startDate, endDate);
 
-        // Get all delivered orders
+        // Get all delivered orders (no population needed - data is embedded)
         const orders = await Order.find({
             products: { $elemMatch: { status: "DELIVERED" } },
             ordered_at: { $gte: from, $lte: to }
         })
         .populate("user_id", "firstName email")
-        .populate({
-            path: "products.product_id",
-            populate: { path: "category" }
-        })
         .lean();
 
         const breakdown = {
@@ -550,8 +546,10 @@ const getSalesBreakdown = async (query) => {
                 orderOfferDiscount += (originalPrice - product.price) * quantity;
                 orderCouponDiscount += product.coupon_discount_allocated || 0;
 
-                // Category breakdown
-                const category = product.product_id?.category?.category || 'Uncategorized';
+                // Product tracking - use product name from order
+                const productName = product.name || 'Unknown Product';
+                const category = 'All Products'; // Since we don't have category in embedded data
+                
                 if (!breakdown.categories[category]) {
                     breakdown.categories[category] = {
                         count: 0,
@@ -562,8 +560,7 @@ const getSalesBreakdown = async (query) => {
                 breakdown.categories[category].count += quantity;
                 breakdown.categories[category].revenue += product.price * quantity;
 
-                // Product tracking
-                const productName = product.product_id?.product_name || 'Unknown';
+                // Track individual products
                 const existing = breakdown.categories[category].products.find(p => p.name === productName);
                 if (existing) {
                     existing.count += quantity;
