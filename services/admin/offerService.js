@@ -1,7 +1,6 @@
 
 // OFFER SERVICE - Database operations
 
-
 const Offer = require("../../models/offerModel");
 const Category = require("../../models/categoryModel");
 const Product = require("../../models/productModel");
@@ -11,9 +10,10 @@ const Product = require("../../models/productModel");
 // --------------------------------------------
 const getAllOffers = async () => {
     try {
-        // Find all offers with category details, newest first
+        // Find all offers with category and product details, newest first
         const offers = await Offer.find()
-            .populate('category', 'name') // Get category name
+            .populate('category', 'name')
+            .populate('products', 'product_name')
             .sort({ createdAt: -1 });
         
         return {
@@ -29,13 +29,13 @@ const getAllOffers = async () => {
     }
 };
 
-// --------------------------------------------
 // 2. GET SINGLE OFFER BY ID (for edit page)
-// --------------------------------------------
+
 const getOfferById = async (offerId) => {
     try {
         const offer = await Offer.findById(offerId)
-            .populate('category', 'name');
+            .populate('category', 'name')
+            .populate('products', 'product_name');
         
         if (!offer) {
             return {
@@ -57,9 +57,8 @@ const getOfferById = async (offerId) => {
     }
 };
 
-// --------------------------------------------
 // 3. GET ALL CATEGORIES (for dropdown in form)
-// --------------------------------------------
+
 const getAllCategories = async () => {
     try {
         const categories = await Category.find({ isDeleted: false })
@@ -79,14 +78,13 @@ const getAllCategories = async () => {
     }
 };
 
-// --------------------------------------------
 // 4. GET ALL PRODUCTS (for checkbox list in form)
-// --------------------------------------------
+
 const getAllProducts = async () => {
     try {
-        const products = await Product.find({ isActive: true })
-            .select('name product_sku')
-            .sort({ name: 1 }); // A to Z
+        const products = await Product.find({ is_active: true })
+            .select('product_name product_sku')
+            .sort({ product_name: 1 }); // A to Z
         
         return {
             success: true,
@@ -101,9 +99,9 @@ const getAllProducts = async () => {
     }
 };
 
-// --------------------------------------------
+
 // 5. CREATE NEW OFFER
-// --------------------------------------------
+
 const createOffer = async (data) => {
     try {
         // ===== VALIDATION =====
@@ -186,34 +184,92 @@ const createOffer = async (data) => {
             };
         }
         
-        // 6. Validate category if provided
-        if (data.category) {
-            const category = await Category.findById(data.category);
-            if (!category) {
+        // 6. Validate offer type and targets
+        const offerType = data.offerType || "category";
+        if (!["category", "product"].includes(offerType)) {
+            return {
+                success: false,
+                message: "Invalid offer type. Must be 'category' or 'product'"
+            };
+        }
+
+        // Validate category for category offers
+        if (offerType === "category") {
+            if (!data.category) {
                 return {
                     success: false,
-                    message: "Selected category not found"
+                    message: "Category is required for category-level offers"
+                };
+            }
+            const category = await Category.findById(data.category);
+            if (!category || category.isDeleted) {
+                return {
+                    success: false,
+                    message: "Selected category not found or inactive"
+                };
+            }
+        }
+
+        // Validate products for product offers
+        let validatedProducts = [];
+        if (offerType === "product") {
+            if (!data.products || data.products.length === 0) {
+                return {
+                    success: false,
+                    message: "At least one product is required for product-level offers"
+                };
+            }
+
+            // Convert to array if string
+            const productIds = Array.isArray(data.products) ? data.products : [data.products];
+
+            // Validate each product exists and is active
+            for (const productId of productIds) {
+                const product = await Product.findById(productId);
+                if (!product || !product.is_active) {
+                    return {
+                        success: false,
+                        message: `Product not found or inactive: ${productId}`
+                    };
+                }
+                validatedProducts.push(productId);
+            }
+
+            if (validatedProducts.length === 0) {
+                return {
+                    success: false,
+                    message: "No valid products selected"
                 };
             }
         }
         
         // ===== CREATE OFFER =====
-        const newOffer = new Offer({
+        const offerData = {
             name: name,
             description: description,
+            offerType: offerType,
             discountType: discountType,
             discountValue: discountValue,
-            category: data.category || null,
             validFrom: validFrom,
             validTo: validTo,
             isActive: true
-        });
-        
+        };
+
+        // Add category or products based on type
+        if (offerType === "category") {
+            offerData.category = data.category;
+            offerData.products = [];
+        } else {
+            offerData.products = validatedProducts;
+            offerData.category = null;
+        }
+
+        const newOffer = new Offer(offerData);
         await newOffer.save();
         
         return {
             success: true,
-            message: "Offer created successfully",
+            message: `${offerType === 'product' ? 'Product' : 'Category'} offer created successfully`,
             offer: newOffer
         };
     } catch (error) {
@@ -225,9 +281,9 @@ const createOffer = async (data) => {
     }
 };
 
-// --------------------------------------------
+
 // 6. UPDATE EXISTING OFFER
-// --------------------------------------------
+
 const updateOffer = async (offerId, data) => {
     try {
         // Find the offer
@@ -326,31 +382,79 @@ const updateOffer = async (offerId, data) => {
             };
         }
         
-        // 6. Validate category if provided
-        if (data.category) {
-            const category = await Category.findById(data.category);
-            if (!category) {
+        // 6. Validate offer type and targets
+        const offerType = data.offerType || offer.offerType || "category";
+        if (!["category", "product"].includes(offerType)) {
+            return {
+                success: false,
+                message: "Invalid offer type. Must be 'category' or 'product'"
+            };
+        }
+
+        // Validate category for category offers
+        if (offerType === "category") {
+            if (!data.category) {
                 return {
                     success: false,
-                    message: "Selected category not found"
+                    message: "Category is required for category-level offers"
                 };
+            }
+            const category = await Category.findById(data.category);
+            if (!category || category.isDeleted) {
+                return {
+                    success: false,
+                    message: "Selected category not found or inactive"
+                };
+            }
+        }
+
+        // Validate products for product offers
+        let validatedProducts = [];
+        if (offerType === "product") {
+            if (!data.products || data.products.length === 0) {
+                return {
+                    success: false,
+                    message: "At least one product is required for product-level offers"
+                };
+            }
+
+            const productIds = Array.isArray(data.products) ? data.products : [data.products];
+
+            for (const productId of productIds) {
+                const product = await Product.findById(productId);
+                if (!product || !product.is_active) {
+                    return {
+                        success: false,
+                        message: `Product not found or inactive: ${productId}`
+                    };
+                }
+                validatedProducts.push(productId);
             }
         }
         
         // ===== UPDATE OFFER =====
         offer.name = name;
         offer.description = description;
+        offer.offerType = offerType;
         offer.discountType = discountType;
         offer.discountValue = discountValue;
-        offer.category = data.category || null;
         offer.validFrom = validFrom;
         offer.validTo = validTo;
+
+        // Update category or products based on type
+        if (offerType === "category") {
+            offer.category = data.category;
+            offer.products = [];
+        } else {
+            offer.products = validatedProducts;
+            offer.category = null;
+        }
         
         await offer.save();
         
         return {
             success: true,
-            message: "Offer updated successfully",
+            message: `${offerType === 'product' ? 'Product' : 'Category'} offer updated successfully`,
             offer: offer
         };
     } catch (error) {
@@ -393,9 +497,8 @@ const deleteOffer = async (offerId) => {
     }
 };
 
-// --------------------------------------------
 // 8. TOGGLE OFFER STATUS (Active/Inactive)
-// --------------------------------------------
+
 const toggleOfferStatus = async (offerId) => {
     try {
         const offer = await Offer.findById(offerId);

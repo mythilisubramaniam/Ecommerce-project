@@ -1,11 +1,8 @@
 
-// OFFER CONTROLLER - Handle web requests
-
-
 const offerService = require("../../services/admin/offerService");
 
 // 1. SHOW OFFER LIST PAGE
-// GET /admin/offers
+
 
 const getOffersPage = async (req, res) => {
     try {
@@ -25,19 +22,21 @@ const getOffersPage = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 2. SHOW CREATE OFFER FORM
-// GET /admin/offers/add
-// --------------------------------------------
+
+
 const getAddOfferPage = async (req, res) => {
     try {
-        // Get categories for dropdown
+        // Get categories and products for form
         const categoriesResult = await offerService.getAllCategories();
+        const productsResult = await offerService.getAllProducts();
         
         // Render empty form (no offer data)
         res.render("admin/offerForm", {
             offer: null, // null = create new
             categories: categoriesResult.categories || [],
+            products: productsResult.products || [],
             name: req.session.admin || 'Admin',
             success: req.query.success || null,
             error: req.query.error || null
@@ -48,10 +47,8 @@ const getAddOfferPage = async (req, res) => {
     }
 };
 
-// --------------------------------------------
 // 3. SHOW EDIT OFFER FORM
-// GET /admin/offers/edit/:id
-// --------------------------------------------
+
 const getEditOfferPage = async (req, res) => {
     try {
         const offerId = req.params.id;
@@ -63,13 +60,15 @@ const getEditOfferPage = async (req, res) => {
             return res.redirect("/admin/offers");
         }
         
-        // Get categories for dropdown
+        // Get categories and products for dropdowns
         const categoriesResult = await offerService.getAllCategories();
+        const productsResult = await offerService.getAllProducts();
         
         // Render form with offer data
         res.render("admin/offerForm", {
             offer: offerResult.offer, // existing offer = edit mode
             categories: categoriesResult.categories || [],
+            products: productsResult.products || [],
             name: req.session.admin || 'Admin',
             success: req.query.success || null,
             error: req.query.error || null
@@ -80,10 +79,9 @@ const getEditOfferPage = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 4. CREATE NEW OFFER (Form submission)
-// POST /admin/offers/add
-// --------------------------------------------
+
 const createOffer = async (req, res) => {
     try {
         // Get form data from request body
@@ -106,10 +104,9 @@ const createOffer = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 5. UPDATE EXISTING OFFER (Form submission)
-// POST /admin/offers/edit/:id
-// --------------------------------------------
+
 const updateOffer = async (req, res) => {
     try {
         const offerId = req.params.id;
@@ -132,10 +129,9 @@ const updateOffer = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 6. DELETE OFFER
-// DELETE /admin/offers/:id
-// --------------------------------------------
+
 const deleteOffer = async (req, res) => {
     try {
         const offerId = req.params.id;
@@ -157,10 +153,10 @@ const deleteOffer = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 7. TOGGLE OFFER STATUS (Active/Inactive)
-// PATCH /admin/offers/:id/toggle
-// --------------------------------------------
+
+
 const toggleOfferStatus = async (req, res) => {
     try {
         const offerId = req.params.id;
