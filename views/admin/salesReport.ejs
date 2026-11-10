@@ -255,12 +255,12 @@
 
               <div class="col-md-3 custom-range" style="display: none;">
                 <label class="form-label">From Date</label>
-                <input type="date" class="form-control" id="fromDate" name="fromDate" max="" required>
+                <input type="date" class="form-control" id="fromDate" name="fromDate" max="">
               </div>
 
               <div class="col-md-3 custom-range" style="display: none;">
                 <label class="form-label">To Date</label>
-                <input type="date" class="form-control" id="toDate" name="toDate" max="" required>
+                <input type="date" class="form-control" id="toDate" name="toDate" max="">
               </div>
 
               <div class="col-md-3 d-flex align-items-end">
@@ -353,26 +353,46 @@
     document.addEventListener('DOMContentLoaded', function() {
       // Set max date for date inputs to today
       const today = new Date().toISOString().split('T')[0];
-      document.getElementById('fromDate').setAttribute('max', today);
-      document.getElementById('toDate').setAttribute('max', today);
-
-      // Add date validation on change
       const fromDateInput = document.getElementById('fromDate');
       const toDateInput = document.getElementById('toDate');
+      
+      // Check if date inputs exist before setting attributes
+      if (fromDateInput) {
+        fromDateInput.setAttribute('max', today);
+      }
+      
+      if (toDateInput) {
+        toDateInput.setAttribute('max', today);
+      }
 
-      fromDateInput.addEventListener('change', function() {
-        if (toDateInput.value && this.value > toDateInput.value) {
-          Swal.fire({
-            icon: 'warning',
-            title: 'Invalid Date Range',
-            text: 'Start date cannot be after end date',
-            confirmButtonColor: '#000000'
-          });
-          this.value = '';
-        }
-      });
+      // Add date validation on change (only if elements exist)
+      if (fromDateInput) {
+        fromDateInput.addEventListener('change', function() {
+          if (toDateInput && toDateInput.value && this.value > toDateInput.value) {
+            Swal.fire({
+              icon: 'warning',
+              title: 'Invalid Date Range',
+              text: 'Start date cannot be after end date',
+              confirmButtonColor: '#000000'
+            });
+            this.value = '';
+          }
+        });
+      }
 
-      toDateInput.addEventListener('change', function() {
+      if (toDateInput) {
+        toDateInput.addEventListener('change', function() {
+          if (fromDateInput && fromDateInput.value && this.value < fromDateInput.value) {
+            Swal.fire({
+              icon: 'warning',
+              title: 'Invalid Date Range',
+              text: 'End date cannot be before start date',
+              confirmButtonColor: '#000000'
+            });
+            this.value = '';
+          }
+        });
+      }
         if (fromDateInput.value && this.value < fromDateInput.value) {
           Swal.fire({
             icon: 'warning',
@@ -390,10 +410,25 @@
       if (filterTypeElement) {
         filterTypeElement.addEventListener('change', function() {
           const customRangeFields = document.querySelectorAll('.custom-range');
+          const fromDate = document.getElementById('fromDate');
+          const toDate = document.getElementById('toDate');
+          
           if (this.value === 'custom') {
             customRangeFields.forEach(field => field.style.display = 'block');
+            // Add required attribute when visible
+            if (fromDate) fromDate.setAttribute('required', 'required');
+            if (toDate) toDate.setAttribute('required', 'required');
           } else {
             customRangeFields.forEach(field => field.style.display = 'none');
+            // Remove required attribute when hidden
+            if (fromDate) {
+              fromDate.removeAttribute('required');
+              fromDate.value = ''; // Clear value
+            }
+            if (toDate) {
+              toDate.removeAttribute('required');
+              toDate.value = ''; // Clear value
+            }
           }
         });
       }
