@@ -82,9 +82,13 @@ const getAllCategories = async () => {
 
 const getAllProducts = async () => {
     try {
-        const products = await Product.find({ is_active: true })
-            .select('product_name product_sku')
-            .sort({ product_name: 1 }); // A to Z
+        const products = await Product.find({ 
+            isListed: true,
+            isDeleted: false 
+        })
+            .select('name brand category')
+            .populate('category', 'name')
+            .sort({ name: 1 }); // A to Z
         
         return {
             success: true,
