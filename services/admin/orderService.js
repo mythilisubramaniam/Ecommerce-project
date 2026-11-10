@@ -449,10 +449,14 @@ const verifyReturn = async (
 
         product.return_details.status = "APPROVED";
 
+        // Calculate refund amount correctly
+        // Use the same logic as cancellation: product price minus coupon discount
         let refund = refundAmount;
 
         if (!refund || refund <= 0) {
-            refund = product.price * product.quantity;
+            const productTotal = product.price * product.quantity;
+            const couponDiscount = product.coupon_discount_allocated || 0;
+            refund = productTotal - couponDiscount;
         }
 
         product.return_details.refundAmount = refund;
