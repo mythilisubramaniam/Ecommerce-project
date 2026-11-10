@@ -1,5 +1,6 @@
 const userModel = require("../../models/userModel");
 const otpVerificationModel = require("../../models/otpVerificationModel");
+const referralService = require("./referralService");
 require('dotenv').config();
 
 const bcrypt = require("bcrypt");
@@ -105,6 +106,12 @@ const signup = async (req, res) => {
             user.password    = hashedPassword;
             await user.save();
         } else {
+            // Generate unique referral code for new user
+            const newReferralCode = await referralService.generateReferralCode(
+                new Date().getTime().toString(), 
+                firstName.trim()
+            );
+            
             user = await userModel.create({
                 firstName:    firstName.trim(),
                 lastName:     lastName.trim(),
@@ -113,16 +120,15 @@ const signup = async (req, res) => {
                 password:     hashedPassword,
                 isVerified:   false,
                 signupMethod: "email",
-                referralCode: Math.random().toString(36).substring(2, 10).toUpperCase()
+                referralCode: newReferralCode
             });
 
+            // Apply referral code if provided
             if (referralCode && referralCode.trim()) {
-                const referrer = await userModel.findOne({ referralCode: referralCode.trim().toUpperCase() });
-                if (referrer) {
-                    user.referredBy = referrer._id;
-                    user.wallet = 50;
-                    await user.save();
-                }
+                await referralService.applyReferralCode(
+                    referralCode.trim(), 
+                    user._id
+                );
             }
         }
 

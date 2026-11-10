@@ -14,6 +14,7 @@ const { calculateCartTotals } = require("../../utils/cartCalculator");
 const crypto = require("crypto");
 const { formatDate, formatDateTime } = require("../../utils/dateFormatter");
 const { PAYMENT_METHOD, MESSAGES } = require("../../constants");
+const referralService = require("./referralService");
 
 
 // Validate COD order limit
@@ -375,6 +376,9 @@ const placeOrder = async (userId, body, session) => {
         // Update coupon
         await updateCouponUsage(couponCode, userId);
         
+        // Process referral reward for first order
+        await referralService.processReferralReward(userId, total);
+        
         return {
             success: true,
             statusCode: 200,
@@ -449,6 +453,9 @@ const placeOrder = async (userId, body, session) => {
         
         // Update coupon
         await updateCouponUsage(couponCode, userId);
+        
+        // Process referral reward for first order
+        await referralService.processReferralReward(userId, total);
         
         return {
             success: true,
@@ -630,6 +637,9 @@ const verifyPayment = async (body, session) => {
         
         // Update coupon
         await updateCouponUsage(pendingOrder.couponCode, pendingOrder.userId);
+        
+        // Process referral reward for first order
+        await referralService.processReferralReward(pendingOrder.userId, pendingOrder.total);
         
         // Clear session
         delete session.pendingOrder;
