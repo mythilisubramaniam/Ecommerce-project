@@ -1,14 +1,10 @@
-// ============================================
-// CUSTOMER OFFER SERVICE
+
 // Apply product and category offers
-// ============================================
 
 const Offer = require("../../models/offerModel");
 
-/**
- * Get all active offers
- * @returns {Array} Active offers
- */
+//active offer
+
 const getActiveOffers = async () => {
     try {
         const now = new Date();
@@ -26,11 +22,6 @@ const getActiveOffers = async () => {
     }
 };
 
-/**
- * Get active offers for a specific category
- * @param {String} categoryId - Category ID
- * @returns {Array} Active category offers
- */
 const getActiveOffersForCategory = async (categoryId) => {
     try {
         const now = new Date();
@@ -40,12 +31,13 @@ const getActiveOffersForCategory = async (categoryId) => {
         
         const offers = await Offer.find({
             isActive: true,
+            offerType: 'category',
             category: categoryId,
             validFrom: { $lte: now },
             validTo: { $gte: now }
         });
         
-        console.log(`  ✅ Found ${offers.length} active offers`);
+        console.log(`  ✅ Found ${offers.length} active category offers`);
         if (offers.length > 0) {
             offers.forEach(offer => {
                 console.log(`    - ${offer.name}: ${offer.discountValue}${offer.discountType === 'percentage' ? '%' : '₹'} (${offer.validFrom.toLocaleDateString()} - ${offer.validTo.toLocaleDateString()})`);
@@ -59,13 +51,37 @@ const getActiveOffersForCategory = async (categoryId) => {
     }
 };
 
-/**
- * Calculate best price after applying offers
- * @param {Number} originalPrice - Original sale price
- * @param {String} categoryId - Product category ID
- * @returns {Object} { finalPrice, discountPercentage, appliedOffer }
- */
-const calculateBestPrice = async (originalPrice, categoryId) => {
+// Get active offers for a specific product
+const getActiveOffersForProduct = async (productId) => {
+    try {
+        const now = new Date();
+        
+        console.log(`  📅 Current date: ${now.toISOString()}`);
+        console.log(`  🔍 Searching offers for product: ${productId}`);
+        
+        const offers = await Offer.find({
+            isActive: true,
+            offerType: 'product',
+            products: productId,
+            validFrom: { $lte: now },
+            validTo: { $gte: now }
+        });
+        
+        console.log(`  ✅ Found ${offers.length} active product offers`);
+        if (offers.length > 0) {
+            offers.forEach(offer => {
+                console.log(`    - ${offer.name}: ${offer.discountValue}${offer.discountType === 'percentage' ? '%' : '₹'} (${offer.validFrom.toLocaleDateString()} - ${offer.validTo.toLocaleDateString()})`);
+            });
+        }
+        
+        return offers;
+    } catch (error) {
+        console.error("Get product offers error:", error);
+        return [];
+    }
+};
+
+const calculateBestPrice = async (originalPrice, categoryId, productId) => {
     try {
         if (!originalPrice || originalPrice <= 0) {
             return {
@@ -75,10 +91,14 @@ const calculateBestPrice = async (originalPrice, categoryId) => {
             };
         }
 
-        // Get active offers for this category
-        const offers = await getActiveOffersForCategory(categoryId);
+        // Get active offers for both category and product
+        const categoryOffers = categoryId ? await getActiveOffersForCategory(categoryId) : [];
+        const productOffers = productId ? await getActiveOffersForProduct(productId) : [];
         
-        if (!offers || offers.length === 0) {
+        // Combine all offers
+        const allOffers = [...categoryOffers, ...productOffers];
+        
+        if (!allOffers || allOffers.length === 0) {
             return {
                 finalPrice: originalPrice,
                 discountPercentage: 0,
@@ -90,7 +110,7 @@ const calculateBestPrice = async (originalPrice, categoryId) => {
         let bestOffer = null;
 
         // Compare all offers and find the best one
-        for (const offer of offers) {
+        for (const offer of allOffers) {
             let discountedPrice = originalPrice;
 
             if (offer.discountType === "percentage") {
@@ -120,7 +140,8 @@ const calculateBestPrice = async (originalPrice, categoryId) => {
             appliedOffer: bestOffer ? {
                 _id: bestOffer._id,
                 name: bestOffer.name,
-                description: bestOffer.description
+                description: bestOffer.description,
+                offerType: bestOffer.offerType
             } : null
         };
     } catch (error) {
@@ -133,17 +154,11 @@ const calculateBestPrice = async (originalPrice, categoryId) => {
     }
 };
 
-/**
- * Apply offer to variant
- * @param {Object} variant - Product variant
- * @param {String} categoryId - Product category ID
- * @returns {Object} Enhanced variant with offer applied
- */
-const applyOfferToVariant = async (variant, categoryId) => {
+const applyOfferToVariant = async (variant, categoryId, productId) => {
     try {
         const originalPrice = variant.salePrice || variant.regularPrice;
         
-        const offerResult = await calculateBestPrice(originalPrice, categoryId);
+        const offerResult = await calculateBestPrice(originalPrice, categoryId, productId);
         
         return {
             ...variant,
@@ -159,11 +174,7 @@ const applyOfferToVariant = async (variant, categoryId) => {
     }
 };
 
-/**
- * Apply offers to all product variants
- * @param {Object} product - Product with variants
- * @returns {Object} Product with offers applied to variants
- */
+
 const applyOffersToProduct = async (product) => {
     try {
         if (!product.variants || product.variants.length === 0) {
@@ -171,11 +182,12 @@ const applyOffersToProduct = async (product) => {
         }
 
         const categoryId = product.category?._id || product.category;
+        const productId = product._id;
         
         // Apply offers to each variant
         const enhancedVariants = [];
         for (const variant of product.variants) {
-            const enhancedVariant = await applyOfferToVariant(variant, categoryId);
+            const enhancedVariant = await applyOfferToVariant(variant, categoryId, productId);
             enhancedVariants.push(enhancedVariant);
         }
         
@@ -206,6 +218,7 @@ const applyOffersToProduct = async (product) => {
 module.exports = {
     getActiveOffers,
     getActiveOffersForCategory,
+    getActiveOffersForProduct,
     calculateBestPrice,
     applyOfferToVariant,
     applyOffersToProduct
