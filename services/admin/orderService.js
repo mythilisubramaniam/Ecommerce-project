@@ -240,6 +240,11 @@ const updateProductStatus = async (
         throw new Error("ORDER_PRODUCT_NOT_FOUND");
     }
 
+    // Prevent changing status of delivered products
+    if (product.status === "DELIVERED") {
+        throw new Error("CANNOT_CHANGE_DELIVERED_PRODUCT_STATUS");
+    }
+
     product.status = newStatus;
 
     // Update overall order status

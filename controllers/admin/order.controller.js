@@ -42,9 +42,9 @@ const getOrderList = async (req, res) => {
     }
 };
 
-/**
- * GET /admin/orders/:id - View order details
- */
+
+ //GET /admin/orders/:id - View order details
+
 const getOrderDetail = async (req, res) => {
     try {
         const orderId = req.params.id;
@@ -128,6 +128,36 @@ const updateProductStatus = async (req, res) => {
 
     } catch (err) {
         console.error("updateProductStatus error:", err.message);
+        
+        // Handle specific error cases
+        if (err.message === "CANNOT_CHANGE_DELIVERED_PRODUCT_STATUS") {
+            return res.status(400).json({ 
+                success: false, 
+                message: "Cannot change the status of a delivered product" 
+            });
+        }
+        
+        if (err.message === "INVALID_PRODUCT_STATUS") {
+            return res.status(400).json({ 
+                success: false, 
+                message: "Invalid product status" 
+            });
+        }
+        
+        if (err.message === "ORDER_NOT_FOUND") {
+            return res.status(404).json({ 
+                success: false, 
+                message: "Order not found" 
+            });
+        }
+        
+        if (err.message === "ORDER_PRODUCT_NOT_FOUND") {
+            return res.status(404).json({ 
+                success: false, 
+                message: "Product not found in order" 
+            });
+        }
+        
         return res.status(500).json({ 
             success: false, 
             message: err.message || "Failed to update product status" 
