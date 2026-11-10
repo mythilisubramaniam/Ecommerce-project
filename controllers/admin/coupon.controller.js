@@ -1,19 +1,13 @@
-// ============================================
-// COUPON CONTROLLER - Handle web requests
-// ============================================
 
 const couponService = require("../../services/admin/couponService");
 
-// --------------------------------------------
-// 1. SHOW COUPON LIST PAGE
-// GET /admin/coupons
-// --------------------------------------------
+
 const getCouponsPage = async (req, res) => {
     try {
-        // Get all coupons from service
+       
         const result = await couponService.getAllCoupons();
         
-        // Render the list page with coupons data
+       
         res.render("admin/couponList", {
             coupons: result.coupons || [],
             name: req.session.admin || "Admin", // Admin name for navbar
@@ -26,10 +20,8 @@ const getCouponsPage = async (req, res) => {
     }
 };
 
-// --------------------------------------------
 // 2. SHOW CREATE COUPON FORM
-// GET /admin/coupons/add
-// --------------------------------------------
+
 const getAddCouponPage = (req, res) => {
     try {
         // Render empty form (no coupon data)
@@ -45,10 +37,10 @@ const getAddCouponPage = (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 3. SHOW EDIT COUPON FORM
 // GET /admin/coupons/edit/:id
-// --------------------------------------------
+
 const getEditCouponPage = async (req, res) => {
     try {
         const couponId = req.params.id;
@@ -73,10 +65,9 @@ const getEditCouponPage = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 4. CREATE NEW COUPON (Form submission)
-// POST /admin/coupons/add
-// --------------------------------------------
+
 const createCoupon = async (req, res) => {
     try {
         // Get form data from request body
@@ -99,10 +90,9 @@ const createCoupon = async (req, res) => {
     }
 };
 
-// --------------------------------------------
 // 5. UPDATE EXISTING COUPON (Form submission)
 // POST /admin/coupons/edit/:id
-// --------------------------------------------
+
 const updateCoupon = async (req, res) => {
     try {
         const couponId = req.params.id;
@@ -125,10 +115,10 @@ const updateCoupon = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 6. DELETE COUPON
 // DELETE /admin/coupons/:id
-// --------------------------------------------
+
 const deleteCoupon = async (req, res) => {
     try {
         const couponId = req.params.id;
@@ -150,10 +140,10 @@ const deleteCoupon = async (req, res) => {
     }
 };
 
-// --------------------------------------------
+
 // 7. TOGGLE COUPON STATUS (Active/Inactive)
 // PATCH /admin/coupons/:id/toggle
-// --------------------------------------------
+
 const toggleCouponStatus = async (req, res) => {
     try {
         const couponId = req.params.id;

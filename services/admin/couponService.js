@@ -1,19 +1,16 @@
-// ============================================
-// COUPON SERVICE - Database operations
-// ============================================
+
 
 const Coupon = require("../../models/couponModel");
 const User = require("../../models/userModel");
 
-// --------------------------------------------
 // 1. GET ALL COUPONS (for listing page)
-// --------------------------------------------
+
 const getAllCoupons = async () => {
     try {
         // Find all coupons, newest first, and populate user details
         const coupons = await Coupon.find()
             .populate('usedBy.userId', 'firstName lastName email')
-            .sort({ createdAt: -1 }); // -1 = descending (newest first)
+            .sort({ createdAt: -1 }); //  descending (newest first)
         
         return {
             success: true,
@@ -55,9 +52,9 @@ const getCouponById = async (couponId) => {
     }
 };
 
-// --------------------------------------------
+
 // 3. CREATE NEW COUPON
-// --------------------------------------------
+
 const createCoupon = async (data) => {
     try {
         // ===== VALIDATION =====
@@ -197,9 +194,8 @@ const createCoupon = async (data) => {
     }
 };
 
-// --------------------------------------------
 // 4. UPDATE EXISTING COUPON
-// --------------------------------------------
+
 const updateCoupon = async (couponId, data) => {
     try {
         // Find the coupon

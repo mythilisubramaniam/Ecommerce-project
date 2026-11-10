@@ -1,6 +1,3 @@
-// ============================================
-// WALLET SERVICE - Business logic for wallet
-// ============================================
 
 const userModel = require("../../models/userModel");
 const WalletTransaction = require("../../models/walletModel");
@@ -8,9 +5,8 @@ const Cart = require("../../models/cartModel");
 const Wishlist = require("../../models/wishlistModel");
 const crypto = require("crypto");
 
-// --------------------------------------------
 // 1. GET WALLET PAGE DATA
-// --------------------------------------------
+
 const getWalletPageData = async (userId, page = 1) => {
     try {
         const limit = 10;
@@ -66,9 +62,9 @@ const getWalletPageData = async (userId, page = 1) => {
     }
 };
 
-// --------------------------------------------
+
 // 2. GET WALLET BALANCE
-// --------------------------------------------
+
 const getWalletBalance = async (userId) => {
     try {
         const user = await userModel.findById(userId).select('wallet');
@@ -93,9 +89,8 @@ const getWalletBalance = async (userId) => {
     }
 };
 
-// --------------------------------------------
 // 3. CREATE RAZORPAY ORDER FOR WALLET
-// --------------------------------------------
+
 const createWalletOrder = async (userId, amount) => {
     try {
         // Validate amount
@@ -141,9 +136,9 @@ const createWalletOrder = async (userId, amount) => {
     }
 };
 
-// --------------------------------------------
+
 // 4. VERIFY PAYMENT AND ADD MONEY TO WALLET
-// --------------------------------------------
+
 const verifyAndAddMoney = async (userId, paymentDetails) => {
     try {
         const { razorpay_order_id, razorpay_payment_id, razorpay_signature, amount } = paymentDetails;

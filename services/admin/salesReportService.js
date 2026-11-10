@@ -4,9 +4,8 @@ const PDFDocument = require("pdfkit");
 const ExcelJS = require("exceljs");
 
 
-// =====================================================
 // 1. GET SALES REPORT DATA
-// =====================================================
+
 
 const getSalesReportData = async (query) => {
     try {
@@ -78,9 +77,9 @@ const getSalesReportData = async (query) => {
 };
 
 
-// =====================================================
+
 // 2. HELPER: GET DATE RANGE
-// =====================================================
+
 
 const getDateRange = (filterType, startDate, endDate) => {
     const now = new Date();
@@ -126,9 +125,8 @@ const getDateRange = (filterType, startDate, endDate) => {
 };
 
 
-// =====================================================
 // 3. HELPER: CALCULATE SUMMARY
-// =====================================================
+
 
 const calculateSummary = async (orders) => {
     let totalSalesCount = 0; // Count of delivered products
@@ -177,9 +175,9 @@ const calculateSummary = async (orders) => {
 };
 
 
-// =====================================================
-// 4. HELPER: PROCESS ORDERS
-// =====================================================
+
+// 4.  PROCESS ORDERS
+
 
 const processOrders = (orders) => {
     return orders.map(order => {
@@ -237,9 +235,9 @@ const processOrders = (orders) => {
 };
 
 
-// =====================================================
+
 // 5. GENERATE PDF REPORT
-// =====================================================
+
 
 const generatePDFReport = async (query) => {
     try {
@@ -337,7 +335,7 @@ const generatePDFReport = async (query) => {
 };
 
 
-// Helper: Draw table row
+//  Draw table row
 const drawTableRow = (doc, startX, y, data, columnWidths, rowHeight, isHeader) => {
     let x = startX;
 
@@ -370,9 +368,9 @@ const drawTableRow = (doc, startX, y, data, columnWidths, rowHeight, isHeader) =
 };
 
 
-// =====================================================
+
 // 6. GENERATE EXCEL REPORT
-// =====================================================
+
 
 const generateExcelReport = async (query) => {
     try {
@@ -484,15 +482,8 @@ const generateExcelReport = async (query) => {
 
 
 
-// =====================================================
 // ENHANCED: GET SALES BREAKDOWN
-// =====================================================
 
-/**
- * Get detailed sales breakdown with payment, category, and product analysis
- * @param {Object} query - Query parameters
- * @returns {Promise<Object>} Detailed breakdown data
- */
 const getSalesBreakdown = async (query) => {
     try {
         const { filterType, startDate, endDate } = query;

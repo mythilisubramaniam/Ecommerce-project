@@ -1,17 +1,9 @@
-// ============================================
-// DASHBOARD SERVICE
-// Admin analytics and statistics
-// ============================================
+
 
 const Order = require("../../models/orderModel");
 const User = require("../../models/userModel");
 const Product = require("../../models/productModel");
 
-/**
- * Get dashboard statistics
- * @param {String} period - 'daily', 'weekly', 'monthly', 'yearly'
- * @returns {Object} Dashboard data
- */
 const getDashboardStats = async (period = 'monthly') => {
     try {
         const now = new Date();
@@ -119,11 +111,7 @@ const getDashboardStats = async (period = 'monthly') => {
     }
 };
 
-/**
- * Get revenue chart data
- * @param {String} period - 'monthly' or 'yearly'
- * @returns {Object} Chart data
- */
+
 const getRevenueChartData = async (period = 'monthly') => {
     try {
         const now = new Date();
@@ -204,11 +192,6 @@ const getRevenueChartData = async (period = 'monthly') => {
     }
 };
 
-/**
- * Get top selling products
- * @param {Number} limit - Number of products to return
- * @returns {Object} Top products
- */
 const getTopProducts = async (limit = 5) => {
     try {
         const topProducts = await Order.aggregate([

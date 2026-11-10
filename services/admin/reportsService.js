@@ -1,9 +1,9 @@
 const Order = require("../../models/orderModel");
 const Product = require("../../models/productModel");
 
-/**
- * Get best selling products - Simple JavaScript version
- */
+
+ // Get best selling products 
+
 const getBestSellingProducts = async (limit = 10) => {
     try {
         const orders = await Order.find({ status: { $nin: ['CANCELLED'] } });
@@ -39,9 +39,9 @@ const getBestSellingProducts = async (limit = 10) => {
     }
 };
 
-/**
- * Get best selling categories - Simple JavaScript version
- */
+
+ // Get best selling categories 
+
 const getBestSellingCategories = async (limit = 10) => {
     try {
         const orders = await Order.find({ status: { $nin: ['CANCELLED'] } });
@@ -88,9 +88,9 @@ const getBestSellingCategories = async (limit = 10) => {
     }
 };
 
-/**
- * Get best selling brands - Simple JavaScript version
- */
+
+ // Get best selling brands 
+
 const getBestSellingBrands = async (limit = 10) => {
     try {
         const orders = await Order.find({ status: { $nin: ['CANCELLED'] } });

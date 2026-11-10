@@ -1,15 +1,8 @@
 
-// REPORTS CONTROLLER
-// Best selling reports
-
-
 const reportsService = require("../../services/admin/reportsService");
 const PDFDocument = require("pdfkit");
 const ExcelJS = require("exceljs");
 
-
- // GET /admin/reports/best-selling
- // Display best selling reports page
  
 const getBestSellingReportsPage = async (req, res) => {
     try {
@@ -36,10 +29,10 @@ const getBestSellingReportsPage = async (req, res) => {
     }
 };
 
-/**
- * GET /admin/reports/best-selling/download/excel
- * Download Excel report
- */
+
+ // GET /admin/reports/best-selling/download/excel
+ //Download Excel report
+ 
 const downloadBestSellingExcel = async (req, res) => {
     try {
         const result = await reportsService.getAllBestSellingReports();
@@ -151,10 +144,10 @@ const downloadBestSellingExcel = async (req, res) => {
     }
 };
 
-/**
- * GET /admin/reports/best-selling/download/pdf
- * Download PDF report
- */
+
+ // GET /admin/reports/best-selling/download/pdf
+ //Download PDF report
+
 const downloadBestSellingPDF = async (req, res) => {
     try {
         const result = await reportsService.getAllBestSellingReports();

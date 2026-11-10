@@ -112,8 +112,7 @@ const applyCoupon = async (userId, couponCode) => {
 
 // Remove Coupon Service
 const removeCoupon = () => {
-  // No database operation is required.
-  // Session deletion is handled by controller.
+  
   return {
     message: "Coupon removed successfully"
   };
