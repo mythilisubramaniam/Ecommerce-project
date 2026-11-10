@@ -46,13 +46,22 @@ const offerSchema = new mongoose.Schema({
 });
 
 // Validation: Either category OR products must be selected
-offerSchema.pre('save', function(next) {
+offerSchema.pre('save', async function() {
     if (this.offerType === 'category' && !this.category) {
-        next(new Error('Category is required for category-level offers'));
-    } else if (this.offerType === 'product' && (!this.products || this.products.length === 0)) {
-        next(new Error('At least one product is required for product-level offers'));
-    } else {
-        next();
+        throw new Error('Category is required for category-level offers');
+    }
+    
+    if (this.offerType === 'product' && (!this.products || this.products.length === 0)) {
+        throw new Error('At least one product is required for product-level offers');
+    }
+    
+    // Ensure category offers don't have products and vice versa
+    if (this.offerType === 'category') {
+        this.products = [];
+    }
+    
+    if (this.offerType === 'product') {
+        this.category = null;
     }
 });
 
