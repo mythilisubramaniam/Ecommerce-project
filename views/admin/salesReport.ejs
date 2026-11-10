@@ -255,12 +255,12 @@
 
               <div class="col-md-3 custom-range" style="display: none;">
                 <label class="form-label">From Date</label>
-                <input type="date" class="form-control" id="fromDate" name="fromDate">
+                <input type="date" class="form-control" id="fromDate" name="fromDate" max="" required>
               </div>
 
               <div class="col-md-3 custom-range" style="display: none;">
                 <label class="form-label">To Date</label>
-                <input type="date" class="form-control" id="toDate" name="toDate">
+                <input type="date" class="form-control" id="toDate" name="toDate" max="" required>
               </div>
 
               <div class="col-md-3 d-flex align-items-end">
@@ -351,6 +351,39 @@
     let currentReportData = null;
 
     document.addEventListener('DOMContentLoaded', function() {
+      // Set max date for date inputs to today
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('fromDate').setAttribute('max', today);
+      document.getElementById('toDate').setAttribute('max', today);
+
+      // Add date validation on change
+      const fromDateInput = document.getElementById('fromDate');
+      const toDateInput = document.getElementById('toDate');
+
+      fromDateInput.addEventListener('change', function() {
+        if (toDateInput.value && this.value > toDateInput.value) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'Invalid Date Range',
+            text: 'Start date cannot be after end date',
+            confirmButtonColor: '#000000'
+          });
+          this.value = '';
+        }
+      });
+
+      toDateInput.addEventListener('change', function() {
+        if (fromDateInput.value && this.value < fromDateInput.value) {
+          Swal.fire({
+            icon: 'warning',
+            title: 'Invalid Date Range',
+            text: 'End date cannot be before start date',
+            confirmButtonColor: '#000000'
+          });
+          this.value = '';
+        }
+      });
+
       const filterTypeElement = document.getElementById('filterType');
       const filterFormElement = document.getElementById('filterForm');
       
@@ -378,6 +411,46 @@
       const fromDate = document.getElementById('fromDate').value;
       const toDate = document.getElementById('toDate').value;
       
+      // Validate custom date range
+      if (filterType === 'custom') {
+        if (!fromDate || !toDate) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Missing Dates',
+            text: 'Please select both start date and end date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const start = new Date(fromDate);
+        const end = new Date(toDate);
+
+        // Check if end date is before start date
+        if (end < start) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date Range',
+            text: 'End date cannot be earlier than start date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        // Check if dates are in the future
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (start > today || end > today) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date',
+            text: 'Cannot select future dates',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+      }
+      
       let url = `/admin/sales-report/data?filterType=${filterType}&page=${page}`;
       if (filterType === 'custom' && fromDate && toDate) {
         url += `&startDate=${fromDate}&endDate=${toDate}`;
@@ -399,11 +472,21 @@
           currentReportData = { filterType, fromDate, toDate };
           displayReport(data);
         } else {
-          alert(data.message || 'Failed to generate report');
+          Swal.fire({
+            icon: 'error',
+            title: 'Report Error',
+            text: data.message || 'Failed to generate report',
+            confirmButtonColor: '#000000'
+          });
         }
       } catch (error) {
         console.error('Error:', error);
-        alert('Failed to generate report. Please try again.');
+        Swal.fire({
+          icon: 'error',
+          title: 'Network Error',
+          text: 'Failed to generate report. Please try again.',
+          confirmButtonColor: '#000000'
+        });
       }
     }
 
@@ -439,16 +522,7 @@
         tbody.innerHTML = '<tr><td colspan="12" class="text-center">No delivered orders found</td></tr>';
       } else {
         data.orders.forEach(order => {
-          // Get customer name safely
-          let customerName = 'Guest';
-          if (order.user_id) {
-            if (typeof order.user_id === 'object' && order.user_id.firstName) {
-              customerName = order.user_id.firstName;
-            } else if (typeof order.user_id === 'string') {
-              customerName = 'Customer';
-            }
-          }
-          
+          const customerName = order.user_id ? order.user_id.firstName : 'Guest';
           const deliveredCount = order.deliveredProductsCount || 0;
           
           const row = `
@@ -510,6 +584,44 @@
       const fromDate = document.getElementById('fromDate').value;
       const toDate = document.getElementById('toDate').value;
       
+      // Validate custom date range
+      if (filterType === 'custom') {
+        if (!fromDate || !toDate) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Missing Dates',
+            text: 'Please select both start date and end date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const start = new Date(fromDate);
+        const end = new Date(toDate);
+
+        if (end < start) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date Range',
+            text: 'End date cannot be earlier than start date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (start > today || end > today) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date',
+            text: 'Cannot select future dates',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+      }
+      
       let url = `/admin/sales-report/download/excel?filterType=${filterType}`;
       if (filterType === 'custom' && fromDate && toDate) {
         url += `&startDate=${fromDate}&endDate=${toDate}`;
@@ -522,6 +634,44 @@
       const filterType = document.getElementById('filterType').value;
       const fromDate = document.getElementById('fromDate').value;
       const toDate = document.getElementById('toDate').value;
+      
+      // Validate custom date range
+      if (filterType === 'custom') {
+        if (!fromDate || !toDate) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Missing Dates',
+            text: 'Please select both start date and end date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const start = new Date(fromDate);
+        const end = new Date(toDate);
+
+        if (end < start) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date Range',
+            text: 'End date cannot be earlier than start date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (start > today || end > today) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date',
+            text: 'Cannot select future dates',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+      }
       
       let url = `/admin/sales-report/download/pdf?filterType=${filterType}`;
       if (filterType === 'custom' && fromDate && toDate) {
@@ -539,6 +689,44 @@
       const fromDate = document.getElementById('fromDate').value;
       const toDate = document.getElementById('toDate').value;
       
+      // Validate custom date range
+      if (filterType === 'custom') {
+        if (!fromDate || !toDate) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Missing Dates',
+            text: 'Please select both start date and end date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const start = new Date(fromDate);
+        const end = new Date(toDate);
+
+        if (end < start) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date Range',
+            text: 'End date cannot be earlier than start date',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (start > today || end > today) {
+          Swal.fire({
+            icon: 'error',
+            title: 'Invalid Date',
+            text: 'Cannot select future dates',
+            confirmButtonColor: '#000000'
+          });
+          return;
+        }
+      }
+      
       let url = `/admin/sales-report/breakdown?filterType=${filterType}`;
       if (filterType === 'custom' && fromDate && toDate) {
         url += `&startDate=${fromDate}&endDate=${toDate}`;
@@ -551,11 +739,21 @@
         if (data.success) {
           showBreakdownModal(data.breakdown);
         } else {
-          alert('Failed to load breakdown: ' + data.message);
+          Swal.fire({
+            icon: 'error',
+            title: 'Breakdown Error',
+            text: data.message || 'Failed to load breakdown',
+            confirmButtonColor: '#000000'
+          });
         }
       } catch (error) {
         console.error('Breakdown error:', error);
-        alert('Error loading breakdown data');
+        Swal.fire({
+          icon: 'error',
+          title: 'Network Error',
+          text: 'Error loading breakdown data',
+          confirmButtonColor: '#000000'
+        });
       }
     }
 

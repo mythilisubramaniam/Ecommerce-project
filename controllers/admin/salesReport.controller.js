@@ -1,11 +1,9 @@
 
 const salesReportService = require('../../services/admin/salesReportService');
 
-
-// =====================================================
 // 1. RENDER SALES REPORT PAGE
 // GET /admin/sales-report
-// =====================================================
+
 
 const getSalesReportPage = async (req, res) => {
     try {
@@ -21,10 +19,10 @@ const getSalesReportPage = async (req, res) => {
 };
 
 
-// =====================================================
+
 // 2. GET SALES REPORT DATA (AJAX)
 // GET /admin/sales-report/data
-// =====================================================
+
 
 const getSalesReportData = async (req, res) => {
     try {
@@ -35,6 +33,45 @@ const getSalesReportData = async (req, res) => {
                 success: false,
                 message: 'Filter type is required'
             });
+        }
+
+        // Validate custom date range
+        if (filterType === 'custom') {
+            if (!startDate || !endDate) {
+                return res.json({
+                    success: false,
+                    message: 'Both start date and end date are required for custom range'
+                });
+            }
+
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+
+            // Check if dates are valid
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+                return res.json({
+                    success: false,
+                    message: 'Invalid date format'
+                });
+            }
+
+            // Check if end date is before start date
+            if (end < start) {
+                return res.json({
+                    success: false,
+                    message: 'End date cannot be earlier than start date'
+                });
+            }
+
+            // Check if dates are in the future
+            const now = new Date();
+            now.setHours(23, 59, 59, 999);
+            if (start > now || end > now) {
+                return res.json({
+                    success: false,
+                    message: 'Cannot select future dates'
+                });
+            }
         }
 
         const result = await salesReportService.getSalesReportData({
@@ -56,10 +93,10 @@ const getSalesReportData = async (req, res) => {
 };
 
 
-// =====================================================
+
 // 3. DOWNLOAD EXCEL REPORT
 // GET /admin/sales-report/download/excel
-// =====================================================
+
 
 const downloadExcel = async (req, res) => {
     try {
@@ -67,6 +104,30 @@ const downloadExcel = async (req, res) => {
 
         if (!filterType) {
             return res.status(400).send('Filter type is required');
+        }
+
+        // Validate custom date range
+        if (filterType === 'custom') {
+            if (!startDate || !endDate) {
+                return res.status(400).send('Both start date and end date are required for custom range');
+            }
+
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+                return res.status(400).send('Invalid date format');
+            }
+
+            if (end < start) {
+                return res.status(400).send('End date cannot be earlier than start date');
+            }
+
+            const now = new Date();
+            now.setHours(23, 59, 59, 999);
+            if (start > now || end > now) {
+                return res.status(400).send('Cannot select future dates');
+            }
         }
 
         const workbook = await salesReportService.generateExcelReport({
@@ -109,6 +170,30 @@ const downloadPDF = async (req, res) => {
             return res.status(400).send('Filter type is required');
         }
 
+        // Validate custom date range
+        if (filterType === 'custom') {
+            if (!startDate || !endDate) {
+                return res.status(400).send('Both start date and end date are required for custom range');
+            }
+
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+                return res.status(400).send('Invalid date format');
+            }
+
+            if (end < start) {
+                return res.status(400).send('End date cannot be earlier than start date');
+            }
+
+            const now = new Date();
+            now.setHours(23, 59, 59, 999);
+            if (start > now || end > now) {
+                return res.status(400).send('Cannot select future dates');
+            }
+        }
+
         const pdfBuffer = await salesReportService.generatePDFReport({
             filterType,
             startDate,
@@ -148,6 +233,42 @@ const getSalesBreakdown = async (req, res) => {
                 success: false,
                 message: 'Filter type is required'
             });
+        }
+
+        // Validate custom date range
+        if (filterType === 'custom') {
+            if (!startDate || !endDate) {
+                return res.json({
+                    success: false,
+                    message: 'Both start date and end date are required for custom range'
+                });
+            }
+
+            const start = new Date(startDate);
+            const end = new Date(endDate);
+
+            if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+                return res.json({
+                    success: false,
+                    message: 'Invalid date format'
+                });
+            }
+
+            if (end < start) {
+                return res.json({
+                    success: false,
+                    message: 'End date cannot be earlier than start date'
+                });
+            }
+
+            const now = new Date();
+            now.setHours(23, 59, 59, 999);
+            if (start > now || end > now) {
+                return res.json({
+                    success: false,
+                    message: 'Cannot select future dates'
+                });
+            }
         }
 
         const result = await salesReportService.getSalesBreakdown({
