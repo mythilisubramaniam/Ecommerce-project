@@ -130,10 +130,17 @@ const updateProductStatus = async (req, res) => {
         console.error("updateProductStatus error:", err.message);
         
         // Handle specific error cases
-        if (err.message === "CANNOT_CHANGE_DELIVERED_PRODUCT_STATUS") {
+        if (err.message === "CANNOT_CHANGE_TERMINAL_STATUS") {
             return res.status(400).json({ 
                 success: false, 
-                message: "Cannot change the status of a delivered product" 
+                message: "Cannot change the status of a product that is delivered, cancelled, or returned" 
+            });
+        }
+        
+        if (err.message === "CANNOT_REVERT_TO_PREVIOUS_STATUS") {
+            return res.status(400).json({ 
+                success: false, 
+                message: "Cannot revert order to a previous status. Order status can only move forward" 
             });
         }
         

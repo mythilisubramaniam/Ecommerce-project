@@ -213,6 +213,16 @@ const updateProductStatus = async (
     productId,
     newStatus
 ) => {
+    // Define status progression order (lower index = earlier in progression)
+    const statusProgression = {
+        "ORDERED": 0,
+        "SHIPPED": 1,
+        "OUT_FOR_DELIVERY": 2,
+        "DELIVERED": 3
+    };
+
+    // Terminal statuses that cannot be changed
+    const terminalStatuses = ["DELIVERED", "CANCELLED", "RETURN_REQUESTED", "RETURNED"];
 
     const validProductStatuses = [
         "ORDERED",
@@ -240,9 +250,20 @@ const updateProductStatus = async (
         throw new Error("ORDER_PRODUCT_NOT_FOUND");
     }
 
-    // Prevent changing status of delivered products
-    if (product.status === "DELIVERED") {
-        throw new Error("CANNOT_CHANGE_DELIVERED_PRODUCT_STATUS");
+    const currentStatus = product.status || "ORDERED";
+
+    // Prevent changing terminal statuses
+    if (terminalStatuses.includes(currentStatus)) {
+        throw new Error("CANNOT_CHANGE_TERMINAL_STATUS");
+    }
+
+    // Prevent backward progression (reverting to previous status)
+    if (statusProgression[currentStatus] !== undefined && 
+        statusProgression[newStatus] !== undefined) {
+        
+        if (statusProgression[newStatus] < statusProgression[currentStatus]) {
+            throw new Error("CANNOT_REVERT_TO_PREVIOUS_STATUS");
+        }
     }
 
     product.status = newStatus;

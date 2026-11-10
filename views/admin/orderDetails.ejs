@@ -739,13 +739,34 @@
                     <!-- Status Change -->
                     <div class="mb-3">
                       <label class="form-label"><strong>Change Status:</strong></label>
-                      <% if (p.status !== 'RETURN_REQUESTED' && p.status !== 'RETURNED' && p.status !== 'CANCELLED') { %>
+                      <% if (p.status !== 'RETURN_REQUESTED' && p.status !== 'RETURNED' && p.status !== 'CANCELLED' && p.status !== 'DELIVERED') { %>
                         <form class="product-status-form" data-order-id="<%= order._id %>" data-product-id="<%= p._id %>">
+                          <% 
+                            // Define status progression
+                            const statusOrder = ["ORDERED", "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED"];
+                            const currentStatus = p.status || "ORDERED";
+                            const currentIndex = statusOrder.indexOf(currentStatus);
+                          %>
                           <select name="status" class="form-select form-select-sm" onchange="updateProductStatus(this)">
-                            <option value="ORDERED" <%= p.status === 'ORDERED' || !p.status ? 'selected' : '' %>>Ordered</option>
-                            <option value="SHIPPED" <%= p.status === 'SHIPPED' ? 'selected' : '' %>>Shipped</option>
-                            <option value="OUT_FOR_DELIVERY" <%= p.status === 'OUT_FOR_DELIVERY' ? 'selected' : '' %>>Out for Delivery</option>
-                            <option value="DELIVERED" <%= p.status === 'DELIVERED' ? 'selected' : '' %>>Delivered</option>
+                            <% statusOrder.forEach((status, index) => { %>
+                              <% 
+                                const isCurrentStatus = status === currentStatus;
+                                const isPastStatus = index < currentIndex;
+                                const statusLabels = {
+                                  "ORDERED": "Ordered",
+                                  "SHIPPED": "Shipped",
+                                  "OUT_FOR_DELIVERY": "Out for Delivery",
+                                  "DELIVERED": "Delivered"
+                                };
+                              %>
+                              <option 
+                                value="<%= status %>" 
+                                <%= isCurrentStatus ? 'selected' : '' %>
+                                <%= isPastStatus ? 'disabled' : '' %>
+                              >
+                                <%= statusLabels[status] %><%= isPastStatus ? ' (Already completed)' : '' %>
+                              </option>
+                            <% }) %>
                           </select>
                         </form>
                       <% } else { %>
