@@ -39,6 +39,80 @@ const getOrderList = async ({
 //     }
 //   }
 
+// const result = await Order.aggregate([
+//     {
+//         $unwind: "$products"
+//     },
+//     {
+//         $match: {
+//             "products.status": "DELIVERED"
+//         }
+//     },
+//     {
+//         $lookup: {
+//             from: "products",
+//             localField: "products.variation",
+//             foreignField: "variants._id",
+//             as: "product"
+//         }
+//     },
+//     {
+//         $unwind: "$product"
+//     },
+//     {
+//         $lookup: {
+//             from: "categories",
+//             localField: "product.category",
+//             foreignField: "_id",
+//             as: "category"
+//         }
+//     },
+//     {
+//         $unwind: "$category"
+//     },
+//     {
+//         $group: {
+//             _id: "$category.name",
+//             totalQuantity: {
+//                 $sum: "$products.quantity"
+//             }
+//         }
+//     },
+//     {
+//         $sort: {
+//             totalQuantity: -1
+//         }
+//     },
+//     {
+//         $limit: 10
+//     }
+// ]);
+
+// console.table(result);
+//   const order1= await Order.aggregate([
+//     {
+//         $unwind:"$products"
+//     },
+//     {
+//         $group:{
+//             _id:"$products.name",
+//             topquantity:{
+//                 $sum:"$products.quantity"}
+//         }
+//     },
+//     {
+//         $sort:{
+//             topquantity:-1
+//         }
+//     },
+//     {
+//         $limit:10
+//     }
+//   ])
+//   console.log("top selling category");
+//   console.table(order1)
+
+
 // const orders1=await Order.find({})
 // let topProducts={};
 // for(const order of orders1){

@@ -3,26 +3,39 @@ const bcrypt = require("bcrypt");
 
 // ─── Admin Login ──────────────────────────────────────────────────────────────
 
-const login = async (req, res) => {
+const login = async (email, password) => {
     try {
-        const { email, password } = req.body;
+        // Find admin user
         const admin = await User.findOne({ email, role: "admin" });
 
         if (!admin) {
-            return res.render("admin/login", { message: "Invalid email" });
+            return {
+                success: false,
+                message: "Invalid email"
+            };
         }
 
+        // Verify password
         const match = bcrypt.compareSync(password, admin.password);
         if (!match) {
-            return res.render("admin/login", { message: "Invalid password" });
+            return {
+                success: false,
+                message: "Invalid password"
+            };
         }
 
-        req.session.admin = admin._id;
-        res.redirect("/admin/dashboard");
+        // Return admin data on success
+        return {
+            success: true,
+            admin: admin
+        };
 
     } catch (err) {
         console.error("Admin login error:", err);
-        res.render("admin/login", { message: "Something went wrong" });
+        return {
+            success: false,
+            message: "Something went wrong"
+        };
     }
 };
 
@@ -60,18 +73,35 @@ const getUsers = async (query) => {
 
 // ─── Toggle Block / Unblock ───────────────────────────────────────────────────
 
-const toggleBlockUser = async (req, res) => {
+const toggleBlockUser = async (userId) => {
     try {
-        const user = await User.findById(req.params.id);
+        const user = await User.findById(userId);
+        
         if (!user) {
-            return res.status(404).json({ success: false, message: "User not found." });
+            return {
+                success: false,
+                message: "User not found."
+            };
         }
+
+        // Toggle block status
         user.isBlocked = !user.isBlocked;
         await user.save();
+
         const action = user.isBlocked ? "blocked" : "unblocked";
-        return res.json({ success: true, isBlocked: user.isBlocked, message: `User ${action} successfully.` });
+        
+        return {
+            success: true,
+            isBlocked: user.isBlocked,
+            message: `User ${action} successfully.`
+        };
+
     } catch (err) {
-        return res.status(500).json({ success: false, message: err.message });
+        console.error("Toggle block user error:", err);
+        return {
+            success: false,
+            message: err.message
+        };
     }
 };
 

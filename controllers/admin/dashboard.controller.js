@@ -1,14 +1,7 @@
-// ============================================
-// DASHBOARD CONTROLLER
-// Admin dashboard with analytics
-// ============================================
+
 
 const dashboardService = require("../../services/admin/dashboardService");
 
-/**
- * GET /admin/dashboard
- * Display admin dashboard
- */
 const getDashboard = async (req, res) => {
     try {
         const period = req.query.period || 'monthly';
@@ -44,10 +37,8 @@ const getDashboard = async (req, res) => {
     }
 };
 
-/**
- * GET /admin/dashboard/chart-data
- * Get chart data via API
- */
+
+
 const getChartData = async (req, res) => {
     try {
         const period = req.query.period || 'monthly';

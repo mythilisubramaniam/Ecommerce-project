@@ -35,6 +35,13 @@
       margin-bottom: 8px;
     }
 
+    /* Required field asterisk */
+    .required::after {
+      content: " *";
+      color: #dc3545;
+      font-weight: bold;
+    }
+
     .form-control {
       border: 1px solid #dee2e6;
       border-radius: 6px;
@@ -186,7 +193,7 @@
 
               <!-- Offer Name -->
               <div class="mb-3">
-                <label class="form-label">Offer Name</label>
+                <label class="form-label required">Offer Name</label>
                 <input 
                   type="text" 
                   name="name" 
@@ -215,7 +222,7 @@
 
               <!-- Discount Type -->
               <div class="mb-3">
-                <label class="form-label">Discount Type</label>
+                <label class="form-label required">Discount Type</label>
                 <select name="discountType" class="form-control" required>
                   <option value="percentage" <%= offer && offer.discountType === 'percentage' ? 'selected' : '' %>>Percentage (%)</option>
                   <option value="fixed" <%= offer && offer.discountType === 'fixed' ? 'selected' : '' %>>Fixed Amount (₹)</option>
@@ -224,7 +231,7 @@
 
               <!-- Discount Value -->
               <div class="mb-3">
-                <label class="form-label">Discount Value</label>
+                <label class="form-label required">Discount Value</label>
                 <input 
                   type="number" 
                   name="discountValue" 
@@ -239,7 +246,7 @@
 
               <!-- Offer Type Selection -->
               <div class="mb-3">
-                <label class="form-label">Offer Type</label>
+                <label class="form-label required">Offer Type</label>
                 <select name="offerType" id="offerType" class="form-control" required>
                   <option value="category" <%= !offer || offer.offerType === 'category' ? 'selected' : '' %>>Category Level Offer</option>
                   <option value="product" <%= offer && offer.offerType === 'product' ? 'selected' : '' %>>Product Level Offer</option>
@@ -249,29 +256,34 @@
 
               <!-- Categories (shown only for category offers) -->
               <div class="mb-3" id="categorySection">
-                <label class="form-label">Select Category</label>
-                <select name="category" class="form-control">
-                  <option value="">-- Select Category --</option>
-                  <% if (categories.length === 0) { %>
-                    <option disabled>No categories available</option>
-                  <% } else { %>
-                    <% categories.forEach(c => { %>
-                      <option 
-                        value="<%= c._id %>"
-                        <%= offer && offer.category && offer.category._id && offer.category._id.toString() === c._id.toString() ? "selected" : "" %>
-                        <%= offer && offer.category && offer.category.toString() === c._id.toString() ? "selected" : "" %>
-                      >
-                        <%= c.name %>
-                      </option>
+                <label class="form-label required">Select Categories</label>
+                <div class="checkbox-list" id="categoryList">
+                  <% if (categories && categories.length > 0) { %>
+                    <% categories.forEach(category => { %>
+                      <div class="checkbox-item">
+                        <label>
+                          <input 
+                            type="checkbox" 
+                            name="categories" 
+                            value="<%= category._id %>"
+                            <%= offer && offer.categories && offer.categories.some(c => c.toString() === category._id.toString()) ? 'checked' : '' %>
+                          />
+                          <span><%= category.name %></span>
+                        </label>
+                      </div>
                     <% }) %>
+                  <% } else { %>
+                    <div class="checkbox-item text-muted">
+                      <small>No categories available</small>
+                    </div>
                   <% } %>
-                </select>
-                <small class="form-text text-muted">Select a category to apply this offer</small>
+                </div>
+                <small class="form-text text-muted">Select one or more categories to apply this offer</small>
               </div>
 
               <!-- Products (shown only for product offers) -->
               <div class="mb-3" id="productSection" style="display: none;">
-                <label class="form-label">Select Products</label>
+                <label class="form-label required">Select Products</label>
                 <div class="checkbox-list" id="productList">
                   <% if (products && products.length > 0) { %>
                     <% products.forEach(product => { %>
@@ -299,7 +311,7 @@
               <!-- Validity -->
               <div class="row">
                 <div class="col">
-                  <label class="form-label">Valid From</label>
+                  <label class="form-label required">Valid From</label>
                   <input 
                     type="date" 
                     name="validFrom" 
@@ -310,7 +322,7 @@
                 </div>
 
                 <div class="col">
-                  <label class="form-label">Valid To</label>
+                  <label class="form-label required">Valid To</label>
                   <input 
                     type="date" 
                     name="validTo" 
@@ -364,8 +376,8 @@
       } else {
         categorySection.style.display = 'none';
         productSection.style.display = 'block';
-        // Clear category selection
-        document.querySelector('select[name="category"]').value = '';
+        // Clear category selections
+        document.querySelectorAll('input[name="categories"]').forEach(cb => cb.checked = false);
       }
     });
 
@@ -504,8 +516,15 @@
       
       // Convert FormData to JSON object
       formData.forEach((value, key) => {
+        // Handle multiple categories checkbox
+        if (key === 'categories') {
+          if (!data.categories) {
+            data.categories = [];
+          }
+          data.categories.push(value);
+        }
         // Handle multiple products checkbox
-        if (key === 'products') {
+        else if (key === 'products') {
           if (!data.products) {
             data.products = [];
           }

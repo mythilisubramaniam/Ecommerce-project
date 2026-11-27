@@ -4,7 +4,7 @@ const { isAdmin } = require("../middlewares/auth");
 const { upload } = require("../config/cloudinary");
 
 // Controllers
-const adminController = require("../controllers/admin/adminController");
+const adminController = require("../controllers/admin/admin.controller");
 const categoryController = require("../controllers/admin/category.controller");
 const productController = require("../controllers/admin/product.controller");
 const orderController = require("../controllers/admin/order.controller");

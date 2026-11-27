@@ -142,10 +142,48 @@
 
               <!-- Applied To -->
               <td>
-                <% if (o.category && o.category.name) { %>
-                  <span class="badge bg-primary"><%= o.category.name %></span>
+                <% if (o.offerType === 'category') { %>
+                  <% 
+                    // Get category count and names
+                    let categoryCount = 0;
+                    let categoryNames = [];
+                    if (o.categories && o.categories.length > 0) {
+                      categoryCount = o.categories.length;
+                      categoryNames = o.categories.map(cat => cat.name);
+                    }
+                  %>
+                  <% if (categoryCount > 0) { %>
+                    <span 
+                      class="badge bg-primary" 
+                      style="cursor: help;"
+                      title="<%= categoryNames.join(', ') %>"
+                      data-bs-toggle="tooltip"
+                      data-bs-placement="top"
+                    >
+                      <%= categoryCount %> Category<%= categoryCount > 1 ? '(s)' : '' %>
+                    </span>
+                  <% } else { %>
+                    <span class="text-muted">No categories</span>
+                  <% } %>
+                <% } else if (o.offerType === 'product') { %>
+                  <% if (o.products && o.products.length > 0) { %>
+                    <% 
+                      let productNames = o.products.map(p => p.product_name || p.name || 'Unknown').join(', ');
+                    %>
+                    <span 
+                      class="badge bg-success"
+                      style="cursor: help;"
+                      title="<%= productNames %>"
+                      data-bs-toggle="tooltip"
+                      data-bs-placement="top"
+                    >
+                      <%= o.products.length %> Product(s)
+                    </span>
+                  <% } else { %>
+                    <span class="text-muted">No products</span>
+                  <% } %>
                 <% } else { %>
-                  <span class="text-muted">All Categories</span>
+                  <span class="text-muted">Unknown</span>
                 <% } %>
               </td>
 
@@ -196,6 +234,8 @@
 
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- Bootstrap JS Bundle (includes Popper for tooltips) -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
   <% if (success) { %>
     <script>
@@ -212,6 +252,14 @@
   <% } %>
 
   <script>
+    // Initialize Bootstrap tooltips
+    document.addEventListener('DOMContentLoaded', function() {
+      const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+      tooltipTriggerList.map(function (tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl);
+      });
+    });
+
     function toggleOffer(id) {
       const btn = document.getElementById(`toggle-${id}`);
       const statusBadge = document.getElementById(`status-${id}`);

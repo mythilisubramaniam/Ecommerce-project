@@ -5,11 +5,15 @@ const referralService = require('../../services/customer/referralService');
  */
 const getReferralPage = async (req, res) => {
     try {
-        if (!req.session.user) {
+        if (!req.session.userId) {
             return res.redirect('/login');
         }
 
-        const userId = req.session.user._id || req.session.user;
+        const userId = req.session.userId;
+        
+        // Get user details
+        const User = require('../../models/userModel');
+        const currentUser = await User.findById(userId).select('firstName');
         
         // Get referral stats
         const statsResult = await referralService.getReferralStats(userId);
@@ -19,6 +23,7 @@ const getReferralPage = async (req, res) => {
 
         res.render('user/referral', {
             user: req.session.user,
+            name: currentUser ? currentUser.firstName : '',
             stats: statsResult.stats,
             referrals: referralsResult.referrals,
             baseUrl: `${req.protocol}://${req.get('host')}`
@@ -36,14 +41,14 @@ const getReferralPage = async (req, res) => {
  */
 const getReferralStats = async (req, res) => {
     try {
-        if (!req.session.user) {
+        if (!req.session.userId) {
             return res.status(401).json({
                 success: false,
                 message: 'Unauthorized'
             });
         }
 
-        const userId = req.session.user._id || req.session.user;
+        const userId = req.session.userId;
         const result = await referralService.getReferralStats(userId);
 
         res.json(result);

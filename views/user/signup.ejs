@@ -144,6 +144,7 @@
               name="firstName"
               class="form-control"
               placeholder="First name"
+              autocomplete="given-name"
               value="<%= typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.firstName : '' %>"
               required
             />
@@ -154,6 +155,7 @@
               name="lastName"
               class="form-control"
               placeholder="Last name"
+              autocomplete="family-name"
               value="<%= typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.lastName : '' %>"
               required
             />
@@ -166,6 +168,7 @@
             name="email"
             class="form-control"
             placeholder="Enter your email"
+            autocomplete="email"
             value="<%= typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.email : '' %>"
             required
           />
@@ -176,6 +179,7 @@
             name="phoneNumber"
             class="form-control"
             placeholder="Enter your phone"
+            autocomplete="tel"
             value="<%= typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.phoneNumber : '' %>"
             required
           />
@@ -188,6 +192,7 @@
               name="password"
               class="form-control"
               placeholder="Create password"
+              autocomplete="new-password"
               required
             />
             <span class="input-group-text" style="cursor:pointer;" id="togglePassword">
@@ -203,6 +208,7 @@
               name="confirmPassword"
               class="form-control"
               placeholder="Confirm password"
+              autocomplete="new-password"
               required
             />
             <span class="input-group-text" style="cursor:pointer;" id="toggleConfirmPassword">
@@ -239,7 +245,8 @@
     name="referralCode"
     class="form-control"
     placeholder="Referral Code (optional)"
-    value="<%= typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.referralCode : '' %>"
+    autocomplete="off"
+    value="<%= typeof referralCode !== 'undefined' && referralCode ? referralCode : (typeof oldInput !== 'undefined' && oldInput !== null ? oldInput.referralCode : '') %>"
   />
 </div>
 

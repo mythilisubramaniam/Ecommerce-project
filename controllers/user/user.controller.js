@@ -67,7 +67,21 @@ const loadHome = async (req, res) => {
     }
 };
 
-const loadSignup = (req, res) => res.render("user/signup", { ...navDefaults, error: null, oldInput: {} });
+const loadSignup = (req, res) => {
+    // Capture referral code from URL query parameter
+    const referralCode = req.query.ref;
+    
+    if (referralCode) {
+        req.session.referralCode = referralCode;
+    }
+    
+    res.render("user/signup", { 
+        ...navDefaults, 
+        error: null, 
+        oldInput: {},
+        referralCode: req.session.referralCode || ''
+    });
+};
 
 const signup = async (req, res) => await userService.signup(req, res);
 

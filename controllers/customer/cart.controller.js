@@ -375,7 +375,9 @@ const addToCart = async (req, res) => {
                 message: "Please login to add items to cart",
                 redirect: "/user/login"
             });
+            
         }
+
 
         console.log("📦 Add to cart request body:", req.body);
 

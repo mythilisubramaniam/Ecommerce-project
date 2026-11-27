@@ -20,6 +20,7 @@ const checkoutRoutes = require('./routes/customer/checkout');
 const orderRoutes = require('./routes/customer/order');
 const walletRoutes = require('./routes/customer/wallet');
 const couponRoutes = require('./routes/customer/coupon');
+const referralRoutes = require('./routes/customer/referral');
 
 
 connectDB();
@@ -64,6 +65,7 @@ app.use('/checkout', checkoutRoutes);
 app.use('/order', orderRoutes);
 app.use('/wallet', walletRoutes);
 app.use("/customer/coupon", couponRoutes);
+app.use("/referral", checkBlocked, referralRoutes);
 
 app.use((req,res,next)=>{
     res.locals.user =req.session.user || null;

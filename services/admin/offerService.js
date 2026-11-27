@@ -10,10 +10,10 @@ const Product = require("../../models/productModel");
 // --------------------------------------------
 const getAllOffers = async () => {
     try {
-        // Find all offers with category and product details, newest first
+        // Find all offers with categories and product details, newest first
         const offers = await Offer.find()
-            .populate('category', 'name')
-            .populate('products', 'product_name')
+            .populate('categories', 'name') // Category field
+            .populate('products', 'name brand')  // Product fields
             .sort({ createdAt: -1 });
         
         return {
@@ -34,8 +34,8 @@ const getAllOffers = async () => {
 const getOfferById = async (offerId) => {
     try {
         const offer = await Offer.findById(offerId)
-            .populate('category', 'name')
-            .populate('products', 'product_name');
+            .populate('categories', 'name') // Category field
+            .populate('products', 'name brand');  // Product fields
         
         if (!offer) {
             return {
@@ -197,19 +197,35 @@ const createOffer = async (data) => {
             };
         }
 
-        // Validate category for category offers
+        // Validate categories for category offers
+        let validatedCategories = [];
         if (offerType === "category") {
-            if (!data.category) {
+            if (!data.categories || data.categories.length === 0) {
                 return {
                     success: false,
-                    message: "Category is required for category-level offers"
+                    message: "At least one category is required for category-level offers"
                 };
             }
-            const category = await Category.findById(data.category);
-            if (!category || category.isDeleted) {
+
+            // Convert to array if string (single selection)
+            const categoryIds = Array.isArray(data.categories) ? data.categories : [data.categories];
+
+            // Validate each category exists and is active
+            for (const categoryId of categoryIds) {
+                const category = await Category.findById(categoryId);
+                if (!category || category.isDeleted) {
+                    return {
+                        success: false,
+                        message: `Category not found or inactive: ${categoryId}`
+                    };
+                }
+                validatedCategories.push(categoryId);
+            }
+
+            if (validatedCategories.length === 0) {
                 return {
                     success: false,
-                    message: "Selected category not found or inactive"
+                    message: "No valid categories selected"
                 };
             }
         }
@@ -230,7 +246,7 @@ const createOffer = async (data) => {
             // Validate each product exists and is active
             for (const productId of productIds) {
                 const product = await Product.findById(productId);
-                if (!product || !product.is_active) {
+                if (!product || product.isDeleted || !product.isListed) {
                     return {
                         success: false,
                         message: `Product not found or inactive: ${productId}`
@@ -259,13 +275,13 @@ const createOffer = async (data) => {
             isActive: true
         };
 
-        // Add category or products based on type
+        // Add categories or products based on type
         if (offerType === "category") {
-            offerData.category = data.category;
+            offerData.categories = validatedCategories;
             offerData.products = [];
         } else {
             offerData.products = validatedProducts;
-            offerData.category = null;
+            offerData.categories = [];
         }
 
         const newOffer = new Offer(offerData);
@@ -395,20 +411,27 @@ const updateOffer = async (offerId, data) => {
             };
         }
 
-        // Validate category for category offers
+        // Validate categories for category offers
+        let validatedCategories = [];
         if (offerType === "category") {
-            if (!data.category) {
+            if (!data.categories || data.categories.length === 0) {
                 return {
                     success: false,
-                    message: "Category is required for category-level offers"
+                    message: "At least one category is required for category-level offers"
                 };
             }
-            const category = await Category.findById(data.category);
-            if (!category || category.isDeleted) {
-                return {
-                    success: false,
-                    message: "Selected category not found or inactive"
-                };
+
+            const categoryIds = Array.isArray(data.categories) ? data.categories : [data.categories];
+
+            for (const categoryId of categoryIds) {
+                const category = await Category.findById(categoryId);
+                if (!category || category.isDeleted) {
+                    return {
+                        success: false,
+                        message: `Category not found or inactive: ${categoryId}`
+                    };
+                }
+                validatedCategories.push(categoryId);
             }
         }
 
@@ -426,7 +449,7 @@ const updateOffer = async (offerId, data) => {
 
             for (const productId of productIds) {
                 const product = await Product.findById(productId);
-                if (!product || !product.is_active) {
+                if (!product || product.isDeleted || !product.isListed) {
                     return {
                         success: false,
                         message: `Product not found or inactive: ${productId}`
@@ -445,13 +468,13 @@ const updateOffer = async (offerId, data) => {
         offer.validFrom = validFrom;
         offer.validTo = validTo;
 
-        // Update category or products based on type
+        // Update categories or products based on type
         if (offerType === "category") {
-            offer.category = data.category;
+            offer.categories = validatedCategories;
             offer.products = [];
         } else {
             offer.products = validatedProducts;
-            offer.category = null;
+            offer.categories = [];
         }
         
         await offer.save();

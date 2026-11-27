@@ -1,6 +1,8 @@
 const User = require('../../models/userModel');
 const WalletTransaction = require('../../models/walletModel');
+const Referral = require('../../models/referralModel');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 
 // Referral reward configuration
 const REFERRAL_CONFIG = {
@@ -91,7 +93,7 @@ const applyReferralCode = async (referralCode, newUserId) => {
             return { success: false, message: 'Cannot use your own referral code' };
         }
         
-        // Update new user
+        // Get new user
         const newUser = await User.findById(newUserId);
         
         if (!newUser) {
@@ -102,12 +104,25 @@ const applyReferralCode = async (referralCode, newUserId) => {
             return { success: false, message: 'Referral code already applied' };
         }
         
-        newUser.referredBy = referralCode.toUpperCase();
+        // Check if referral already exists
+        const existingReferral = await Referral.findOne({ referredUser: newUserId });
+        if (existingReferral) {
+            return { success: false, message: 'Referral already recorded' };
+        }
         
-        // Add signup bonus to new user's wallet
+        // Update new user
+        newUser.referredBy = referrer._id;
         newUser.wallet = (newUser.wallet || 0) + REFERRAL_CONFIG.REFEREE_REWARD;
-        
         await newUser.save();
+        
+        // Create referral record with PENDING status
+        await Referral.create({
+            referrer: referrer._id,
+            referredUser: newUserId,
+            referralCode: referralCode.toUpperCase(),
+            status: 'PENDING',
+            rewardAmount: 0
+        });
         
         // Create wallet transaction for referee
         await WalletTransaction.create({
@@ -118,6 +133,12 @@ const applyReferralCode = async (referralCode, newUserId) => {
             balance_after: newUser.wallet
         });
         
+        console.log(`✅ Referral applied successfully!`);
+        console.log(`   Referee: ${newUser.email} (ID: ${newUserId})`);
+        console.log(`   Referrer: ${referrer.email} (ID: ${referrer._id})`);
+        console.log(`   Bonus: ₹${REFERRAL_CONFIG.REFEREE_REWARD} added to wallet`);
+        console.log(`   New wallet balance: ₹${newUser.wallet}`);
+        
         return {
             success: true,
             message: `₹${REFERRAL_CONFIG.REFEREE_REWARD} added to your wallet`,
@@ -125,7 +146,7 @@ const applyReferralCode = async (referralCode, newUserId) => {
             bonusAmount: REFERRAL_CONFIG.REFEREE_REWARD
         };
     } catch (error) {
-        console.error('Apply referral code error:', error);
+        console.error('❌ Apply referral code error:', error);
         return { success: false, message: error.message };
     }
 };
@@ -135,16 +156,14 @@ const applyReferralCode = async (referralCode, newUserId) => {
  */
 const processReferralReward = async (userId, orderTotal) => {
     try {
-        const user = await User.findById(userId);
+        // Find referral record
+        const referral = await Referral.findOne({ 
+            referredUser: userId,
+            status: 'PENDING'
+        });
         
-        if (!user) {
-            console.log('User not found for referral reward');
-            return { success: false, message: 'User not found' };
-        }
-        
-        // Check if user was referred and hasn't been rewarded yet
-        if (!user.referredBy || user.isReferralRewarded) {
-            return { success: false, message: 'No pending referral reward' };
+        if (!referral) {
+            return { success: false, message: 'No pending referral found' };
         }
         
         // Check if order meets minimum value
@@ -155,13 +174,20 @@ const processReferralReward = async (userId, orderTotal) => {
             };
         }
         
-        // Find referrer
-        const referrer = await User.findOne({ referralCode: user.referredBy });
+        // Get user and referrer
+        const user = await User.findById(userId);
+        const referrer = await User.findById(referral.referrer);
         
-        if (!referrer) {
-            console.error('Referrer not found:', user.referredBy);
-            return { success: false, message: 'Referrer not found' };
+        if (!user || !referrer) {
+            console.error('User or referrer not found');
+            return { success: false, message: 'User or referrer not found' };
         }
+        
+        // Update referral status to COMPLETED
+        referral.status = 'COMPLETED';
+        referral.orderValue = orderTotal;
+        referral.completedAt = new Date();
+        await referral.save();
         
         // Mark user as rewarded
         user.isReferralRewarded = true;
@@ -172,16 +198,22 @@ const processReferralReward = async (userId, orderTotal) => {
         referrer.referralEarnings = (referrer.referralEarnings || 0) + REFERRAL_CONFIG.REFERRER_REWARD;
         await referrer.save();
         
+        // Update referral with reward info
+        referral.status = 'REWARDED';
+        referral.rewardAmount = REFERRAL_CONFIG.REFERRER_REWARD;
+        referral.rewardedAt = new Date();
+        await referral.save();
+        
         // Create wallet transaction for referrer
         await WalletTransaction.create({
             user_id: referrer._id,
             amount: REFERRAL_CONFIG.REFERRER_REWARD,
             type: 'credit',
-            description: `Referral bonus for ${user.firstName}'s first order`,
+            description: `Referral bonus: ${user.firstName} completed first order (₹${orderTotal})`,
             balance_after: referrer.wallet
         });
         
-        console.log(`Referral reward processed: ${user.firstName} -> ${referrer.firstName} (₹${REFERRAL_CONFIG.REFERRER_REWARD})`);
+        console.log(`✅ Referral reward: ${user.email} -> ${referrer.email} | ₹${REFERRAL_CONFIG.REFERRER_REWARD}`);
         
         return {
             success: true,
@@ -209,25 +241,35 @@ const getReferralStats = async (userId) => {
         // Ensure user has a referral code
         await ensureReferralCode(userId);
         
-        // Get referred users count
-        const referredUsers = await User.countDocuments({ 
-            referredBy: user.referralCode 
+        // Get referral statistics using Referral model
+        const totalReferrals = await Referral.countDocuments({ 
+            referrer: userId 
         });
         
-        // Get successful referrals (those who made purchases)
-        const successfulReferrals = await User.countDocuments({ 
-            referredBy: user.referralCode,
-            isReferralRewarded: true
+        const pendingReferrals = await Referral.countDocuments({ 
+            referrer: userId,
+            status: 'PENDING'
+        });
+        
+        const completedReferrals = await Referral.countDocuments({ 
+            referrer: userId,
+            status: { $in: ['COMPLETED', 'REWARDED'] }
+        });
+        
+        const rewardedReferrals = await Referral.countDocuments({ 
+            referrer: userId,
+            status: 'REWARDED'
         });
         
         return {
             success: true,
             stats: {
                 referralCode: user.referralCode,
-                totalReferrals: referredUsers,
-                successfulReferrals: successfulReferrals,
+                totalReferrals: totalReferrals,
+                pendingReferrals: pendingReferrals,
+                completedReferrals: completedReferrals,
+                successfulReferrals: rewardedReferrals,
                 totalEarnings: user.referralEarnings || 0,
-                pendingReferrals: referredUsers - successfulReferrals,
                 referrerReward: REFERRAL_CONFIG.REFERRER_REWARD,
                 refereeReward: REFERRAL_CONFIG.REFEREE_REWARD,
                 minOrderValue: REFERRAL_CONFIG.MIN_ORDER_VALUE
@@ -250,18 +292,24 @@ const getReferredUsers = async (userId) => {
             return { success: true, referrals: [] };
         }
         
-        const referrals = await User.find({ 
-            referredBy: user.referralCode 
-        }).select('firstName email createdAt isReferralRewarded').lean();
+        const referrals = await Referral.find({ 
+            referrer: userId 
+        })
+        .populate('referredUser', 'firstName email createdAt')
+        .sort({ createdAt: -1 })
+        .lean();
         
         return {
             success: true,
             referrals: referrals.map(ref => ({
-                name: ref.firstName,
-                email: ref.email,
+                name: ref.referredUser.firstName,
+                email: ref.referredUser.email,
                 joinedAt: ref.createdAt,
-                hasOrdered: ref.isReferralRewarded,
-                status: ref.isReferralRewarded ? 'Rewarded' : 'Pending'
+                status: ref.status,
+                rewardAmount: ref.rewardAmount,
+                orderValue: ref.orderValue || 0,
+                completedAt: ref.completedAt,
+                rewardedAt: ref.rewardedAt
             }))
         };
     } catch (error) {

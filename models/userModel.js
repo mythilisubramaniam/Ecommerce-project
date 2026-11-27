@@ -75,7 +75,8 @@ const userSchema = new mongoose.Schema(
       sparse: true //allows multiple null values
     },
     referredBy: {
-      type: String,
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "user",
       default: null
     },
     referralEarnings: {

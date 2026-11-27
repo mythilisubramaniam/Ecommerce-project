@@ -21,10 +21,12 @@ const offerSchema = new mongoose.Schema({
         type: Number,
         required: true
     },
-    category: {
+    // For category-level offers: array of category IDs
+    categories: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: "Category"
-    },
+    }],
+    // For product-level offers: array of product IDs
     products: [{
         type: mongoose.Schema.Types.ObjectId,
         ref: "Product"
@@ -45,10 +47,10 @@ const offerSchema = new mongoose.Schema({
     timestamps: true
 });
 
-// Validation: Either category OR products must be selected
+// Validation: Either categories OR products must be selected
 offerSchema.pre('save', async function() {
-    if (this.offerType === 'category' && !this.category) {
-        throw new Error('Category is required for category-level offers');
+    if (this.offerType === 'category' && (!this.categories || this.categories.length === 0)) {
+        throw new Error('At least one category is required for category-level offers');
     }
     
     if (this.offerType === 'product' && (!this.products || this.products.length === 0)) {
@@ -61,7 +63,7 @@ offerSchema.pre('save', async function() {
     }
     
     if (this.offerType === 'product') {
-        this.category = null;
+        this.categories = [];
     }
 });
 

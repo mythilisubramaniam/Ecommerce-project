@@ -1,6 +1,7 @@
 const userModel = require("../../models/userModel");
 const otpVerificationModel = require("../../models/otpVerificationModel");
 const referralService = require("./referralService");
+const Referral = require("../../models/referralModel");
 require('dotenv').config();
 
 const bcrypt = require("bcrypt");
@@ -88,7 +89,7 @@ const signup = async (req, res) => {
 
         const existingUser = await userModel.findOne({ email: normalizedEmail });
         if (existingUser && existingUser.isVerified) {
-            return res.status(400).jso({ success: false, message: "Email already registered. Please sign in." });
+            return res.status(400).json({ success: false, message: "Email already registered. Please sign in." });
         }
 
         const existingPhone = await userModel.findOne({ phoneNumber: phoneNumber.trim() });
@@ -123,13 +124,27 @@ const signup = async (req, res) => {
                 referralCode: newReferralCode
             });
 
-            // Apply referral code if provided
-            if (referralCode && referralCode.trim()) {
-                await referralService.applyReferralCode(
-                    referralCode.trim(), 
+            // Apply referral code if provided (from form or session)
+            const finalReferralCode = referralCode?.trim() || req.session.referralCode?.trim();
+            console.log('🎁 Referral Code Check:', {
+                fromForm: referralCode?.trim(),
+                fromSession: req.session.referralCode?.trim(),
+                final: finalReferralCode
+            });
+            
+            if (finalReferralCode) {
+                console.log('🎁 Applying referral code:', finalReferralCode);
+                const referralResult = await referralService.applyReferralCode(
+                    finalReferralCode, 
                     user._id
                 );
+                console.log('🎁 Referral result:', referralResult);
+            } else {
+                console.log('⚠️ No referral code provided');
             }
+            
+            // Clear referral code from session after processing
+            delete req.session.referralCode;
         }
 
         await sendOtpToVerifyEmail(normalizedEmail);
