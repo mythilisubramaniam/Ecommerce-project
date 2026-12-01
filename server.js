@@ -23,7 +23,8 @@ const couponRoutes = require('./routes/customer/coupon');
 const referralRoutes = require('./routes/customer/referral');
 
 
-connectDB();
+// Database connection will be handled by startServer() at the end
+// connectDB() removed from here
 
 app.use(session({
     secret: process.env.SESSION_SECRET || 'nextstep_secret',
@@ -80,8 +81,25 @@ app.get("/", (req, res) => res.redirect("/user"));
 app.use(notFound);
 app.use(errorHandler);
 
+
+// Connect to MongoDB and start server
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-    console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
-});
+
+const startServer = async () => {
+    try {
+        // First connect to MongoDB
+        await connectDB();
+
+        // Then start Express server
+        app.listen(PORT, () => {
+            console.log(`Server running on port ${PORT}`);
+            console.log(`Environment: ${process.env.NODE_ENV || 'development'}`);
+        });
+
+    } catch (error) {
+        console.error("Server startup failed:", error.message);
+        process.exit(1); // Exit if can't connect to database
+    }
+};
+
+startServer();
