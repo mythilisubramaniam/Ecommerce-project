@@ -5,7 +5,7 @@ const path = require("path");
 const connectDB = require("./config/db");
 const session = require("express-session");
 const passport = require("./config/passport");
-const { checkBlocked } = require("../NextStep/middlewares/auth");
+const { checkBlocked } = require("./middlewares/auth");
 const { notFound, errorHandler } = require("./middlewares/errorHandler");
 const app = express();
 
