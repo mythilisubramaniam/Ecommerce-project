@@ -717,9 +717,14 @@
       // Proceed to Checkout button
       const checkoutBtn = document.getElementById("proceedToCheckoutBtn");
       if (checkoutBtn) {
-        checkoutBtn.addEventListener("click", function () {
+        console.log("✅ Checkout button found, attaching event listener");
+        checkoutBtn.addEventListener("click", function (e) {
+          console.log("🛒 Checkout button clicked!");
+          console.log("Redirecting to /checkout...");
           window.location.href = "/checkout";
         });
+      } else {
+        console.log("⚠️ Checkout button not found (cart may be empty or have inactive items)");
       }
 
       // Increment/Decrement quantity buttons
