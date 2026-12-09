@@ -6,6 +6,12 @@ const {isLogin} = require('../../middlewares/auth');
 
 router.use(isLogin);
 
+// Debug: Log all requests to this router
+router.use((req, res, next) => {
+    console.log(`📦 Order Route: ${req.method} ${req.path}`);
+    next();
+});
+
 router.post('/place-order', orderController.placeOrder);
 router.post('/verifyPayment', orderController.verifyPayment);
 router.post('/cancelPayment', orderController.handlePaymentCancellation);

@@ -140,12 +140,29 @@ const loadResetPassword = (req, res) => {
 const resetPassword = async (req, res) => await userService.changePassword(req, res);
 
 const logout = (req, res) => {
+    // Clear session data
     req.session.user = null;
     req.session.userId = null;
-
-    req.session.save((err) => {
-        if (err) console.error("User logout save error:", err);
+    req.session.role = null;
+    
+    // Destroy session completely
+    req.session.destroy((err) => {
+        if (err) {
+            console.error("User logout error:", err);
+            return res.redirect("/user/login");
+        }
+        
+        // Clear session cookie
         res.clearCookie("connect.sid");
+        
+        // Set cache control headers to prevent back button access
+        res.set({
+            'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+            'Pragma': 'no-cache',
+            'Expires': '0'
+        });
+        
+        // Redirect to login
         res.redirect("/user/login");
     });
 };
