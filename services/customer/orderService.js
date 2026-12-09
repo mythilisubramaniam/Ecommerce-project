@@ -823,11 +823,11 @@ const getOrderDetails = async (orderId, userId) => {
 // 6. CANCEL ORDER
 // =====================================================
 
-const cancelOrder = async (orderId, userId, body) => {
+const cancelOrder = async (orderId, userId, body = {}) => {
     try {
-        const reason = body.reason || "Cancelled by customer";
-        const comments = body.comments || "";
-        const productId = body.productId;
+        const reason = body?.reason || "Cancelled by customer";
+        const comments = body?.comments || "";
+        const productId = body?.productId;
         
         // Find order
         const order = await Order.findOne({
