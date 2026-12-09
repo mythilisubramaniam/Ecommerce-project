@@ -552,15 +552,15 @@
             <i class="fas fa-exclamation-triangle me-2"></i>
             <strong>Some items are unavailable.</strong> Please remove unavailable, out of stock, or unlisted items to proceed with checkout.
           </div>
-          <button class="checkout-btn" disabled title="Remove unavailable items to proceed" style="opacity: 0.6; cursor: not-allowed;">
+          <button class="checkout-btn" disabled title="Remove unavailable items to proceed" style="opacity: 0.6; cursor: not-allowed;" type="button">
             Proceed to Checkout
           </button>
         <% } else if (items.length === 0) { %>
-          <button class="checkout-btn" disabled title="Your cart is empty" style="opacity: 0.6; cursor: not-allowed;">
+          <button class="checkout-btn" disabled title="Your cart is empty" style="opacity: 0.6; cursor: not-allowed;" type="button">
             Proceed to Checkout
           </button>
         <% } else { %>
-          <button class="checkout-btn" id="proceedToCheckoutBtn">
+          <button class="checkout-btn" id="proceedToCheckoutBtn" type="button">
             Proceed to Checkout
           </button>
         <% } %>
@@ -713,10 +713,16 @@
   <%- include('../partials/footer') %>
 
   <script>
-    document.getElementById("proceedToCheckoutBtn")?.addEventListener("click", function () {
-      window.location.href = "/checkout";
-    });
     document.addEventListener("DOMContentLoaded", function () {
+      // Proceed to Checkout button
+      const checkoutBtn = document.getElementById("proceedToCheckoutBtn");
+      if (checkoutBtn) {
+        checkoutBtn.addEventListener("click", function () {
+          window.location.href = "/checkout";
+        });
+      }
+
+      // Increment/Decrement quantity buttons
       document.querySelectorAll(".increment-btn").forEach((btn) => {
         const cartItemId = btn.getAttribute("data-cart-item-id");
         const qtySpan = document.querySelector(
