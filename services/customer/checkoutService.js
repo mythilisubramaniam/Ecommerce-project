@@ -61,6 +61,13 @@ const checkout = async (userId, session) => {
                 continue;
             }
 
+            // Check if product is listed and not deleted
+            if (!product.isListed || product.isDeleted) {
+                return {
+                    success: false,
+                    message: `Product "${product.name}" is no longer available. Please remove it from cart.`
+                };
+            }
 
             // Find variant
             const variant =
@@ -70,7 +77,6 @@ const checkout = async (userId, session) => {
                 continue;
             }
 
-
             // Find size
             const sizeItem =
                 variant.sizes.find(
@@ -79,6 +85,14 @@ const checkout = async (userId, session) => {
 
             if (!sizeItem) {
                 continue;
+            }
+
+            // Check stock availability
+            if (sizeItem.stock < item.quantity) {
+                return {
+                    success: false,
+                    message: `Insufficient stock for "${product.name}" (${variant.color}, ${item.size})`
+                };
             }
 
 

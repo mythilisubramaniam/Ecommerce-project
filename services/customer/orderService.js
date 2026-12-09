@@ -241,7 +241,8 @@ const restoreStock = async (product) => {
         });
         
         if (!fullProduct) {
-            console.error("Product not found for stock restoration");
+            console.warn(`Product not found for stock restoration: variation ${product.variation}`);
+            // Don't throw - product might be deleted, just log and continue
             return;
         }
         
@@ -249,7 +250,7 @@ const restoreStock = async (product) => {
         const variant = fullProduct.variants.id(product.variation);
         
         if (!variant) {
-            console.error("Variant not found for stock restoration");
+            console.warn(`Variant not found for stock restoration: ${product.variation}`);
             return;
         }
         
@@ -259,9 +260,13 @@ const restoreStock = async (product) => {
         if (sizeItem) {
             sizeItem.stock += product.quantity;
             await fullProduct.save();
+            console.log(`Stock restored: ${product.quantity} units for ${fullProduct.name}`);
+        } else {
+            console.warn(`Size not found for stock restoration: ${product.size}`);
         }
     } catch (error) {
         console.error("Error restoring stock:", error);
+        // Don't throw - allow cancellation to proceed even if stock restoration fails
     }
 };
 

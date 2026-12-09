@@ -41,6 +41,13 @@ app.use(session({
 app.use(passport.initialize());
 app.use(passport.session());
 
+// Set locals before routes
+app.use((req, res, next) => {
+    res.locals.user = req.session.user || null;
+    res.locals.name = req.session.user?.firstName || null;
+    next();
+});
+
 app.use(checkBlocked);
 
 app.set("view engine", "ejs");
@@ -67,12 +74,6 @@ app.use('/order', orderRoutes);
 app.use('/wallet', walletRoutes);
 app.use("/customer/coupon", couponRoutes);
 app.use("/referral", checkBlocked, referralRoutes);
-
-app.use((req,res,next)=>{
-    res.locals.user =req.session.user || null;
-   res.locals.name=req.session.user?.firstName || null;
-    next();
-});
 
 app.get("/login", (req, res) => res.redirect("/user/login"));
 app.get("/signup", (req, res) => res.redirect("/user/signup"));
