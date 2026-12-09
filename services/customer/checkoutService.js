@@ -61,8 +61,18 @@ const checkout = async (userId, session) => {
                 continue;
             }
 
+            // Debug logging
+            console.log("🔍 Checking product in checkout:", {
+                name: product.name,
+                isListed: product.isListed,
+                isDeleted: product.isDeleted,
+                hasVariants: !!product.variants,
+                variantCount: product.variants?.length
+            });
+
             // Check if product is listed and not deleted
             if (!product.isListed || product.isDeleted) {
+                console.log("❌ Product blocked:", product.name, { isListed: product.isListed, isDeleted: product.isDeleted });
                 return {
                     success: false,
                     message: `Product "${product.name}" is no longer available. Please remove it from cart.`
