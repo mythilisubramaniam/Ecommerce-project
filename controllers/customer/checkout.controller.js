@@ -15,7 +15,14 @@ const checkout = async (req, res) => {
             req.session
         );
 
+        console.log("📦 Checkout service result:", {
+            success: data.success,
+            message: data.message,
+            hasData: !!data.data
+        });
+
         if (!data.success) {
+            console.log("⚠️ Checkout failed, redirecting to cart. Reason:", data.message);
             return res.redirect("/cart");
         }
 
