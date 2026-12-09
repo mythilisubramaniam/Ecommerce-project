@@ -298,11 +298,23 @@ const getCart = async (userId) => {
             needsUpdate = true;
         }
 
-        // Apply offers to cart item price
-        const categoryId = product.category?._id || product.category;
-        const offerResult = await offerService.calculateBestPrice(item.price, categoryId);
-        const finalPrice = offerResult.finalPrice;
-        const hasOffer = offerResult.discountPercentage > 0;
+        // Apply offers to cart item price with error handling
+        let finalPrice = item.price;
+        let hasOffer = false;
+        let offerDiscount = 0;
+        let appliedOffer = null;
+        
+        try {
+            const categoryId = product.category?._id || product.category;
+            const offerResult = await offerService.calculateBestPrice(item.price, categoryId);
+            finalPrice = offerResult.finalPrice;
+            hasOffer = offerResult.discountPercentage > 0;
+            offerDiscount = offerResult.discountPercentage;
+            appliedOffer = offerResult.appliedOffer;
+        } catch (offerError) {
+            console.warn(`Failed to calculate offer for product ${product._id}:`, offerError.message);
+            // Continue with original price if offer calculation fails
+        }
 
         validItems.push({
             _id: item._id,
@@ -313,8 +325,8 @@ const getCart = async (userId) => {
             price: finalPrice, // Use offer price if available
             originalPrice: item.price,
             hasOffer: hasOffer,
-            offerDiscount: offerResult.discountPercentage,
-            appliedOffer: offerResult.appliedOffer,
+            offerDiscount: offerDiscount,
+            appliedOffer: appliedOffer,
 
             productName: product.name,
             productBrand: product.brand,

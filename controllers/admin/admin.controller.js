@@ -9,7 +9,22 @@ const loadLogin = (req, res) => {
 
 const login = async (req, res) => {
     try {
+        // Check if body exists
+        if (!req.body || typeof req.body !== 'object') {
+            console.error("Login error: req.body is undefined or invalid");
+            return res.render("admin/login", { 
+                message: "Invalid request. Please try again." 
+            });
+        }
+
         const { email, password } = req.body;
+        
+        // Validate required fields
+        if (!email || !password) {
+            return res.render("admin/login", { 
+                message: "Email and password are required" 
+            });
+        }
         
         // Call service layer with just the data needed
         const result = await adminService.login(email, password);

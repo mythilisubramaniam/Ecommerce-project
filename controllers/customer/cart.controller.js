@@ -536,12 +536,14 @@ const viewCart = async (req, res) => {
             size: item.size,
             color: item.variantColor,
             quantity: item.quantity,
-            priceBefore: item.price, // For now, using sale price for both
+            priceBefore: item.originalPrice || item.price,
             priceAfter: item.price,
-            discount: 0,
+            discount: item.offerDiscount || 0,
             total: item.subtotal,
             stock: item.maxStock,
-            isActive: item.maxStock > 0,
+            isActive: item.isActive !== false && item.maxStock > 0,
+            isUnlisted: item.isUnlisted || false,
+            isDeleted: item.isDeleted || false,
             productId: item.productId,
             variantId: item.variantId
         }));
