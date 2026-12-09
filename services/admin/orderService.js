@@ -200,10 +200,6 @@ const getOrderDetail = async (orderId) => {
 
     const order = await Order.findById(orderId)
         .populate("user_id", "firstName lastName email phoneNumber")
-        .populate({
-            path: "products.productId",
-            select: "name brand images category"
-        })
         .lean();
 
     if (!order) {
