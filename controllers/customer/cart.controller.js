@@ -546,8 +546,13 @@ const viewCart = async (req, res) => {
             variantId: item.variantId
         }));
 
-        // Check if any items are out of stock or inactive
-        const hasInactiveItems = items.some(item => !item.isActive || item.stock === 0);
+        // Check if any items are out of stock, inactive, unlisted, or deleted
+        const hasInactiveItems = items.some(item => 
+            !item.isActive || 
+            item.stock === 0 || 
+            item.isUnlisted || 
+            item.isDeleted
+        );
 
         res.render("user/cart", {
             items,

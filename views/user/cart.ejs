@@ -386,7 +386,37 @@
                 >
                 <% } %>
               </div>
-              <% if (item.isActive === false) { %>
+              <% if (item.isDeleted) { %>
+              <div
+                style="
+                  color:#842029;
+                  background:#f8d7da;
+                  border:1px solid #f5c2c7;
+                  border-radius:4px;
+                  padding:4px 8px;
+                  margin-top:8px;
+                  font-size:0.95em;
+                  display:inline-block;
+                "
+              >
+                ⚠️ This product has been removed and is no longer available. Please remove it from your cart.
+              </div>
+              <% } else if (item.isUnlisted) { %>
+              <div
+                style="
+                  color:#842029;
+                  background:#f8d7da;
+                  border:1px solid #f5c2c7;
+                  border-radius:4px;
+                  padding:4px 8px;
+                  margin-top:8px;
+                  font-size:0.95em;
+                  display:inline-block;
+                "
+              >
+                ⚠️ This product is currently unavailable and cannot be purchased. Please remove it from your cart.
+              </div>
+              <% } else if (item.isActive === false) { %>
               <div
                 style="
                   color:#842029;
@@ -422,7 +452,7 @@
             </div>
           </div>
           <div style="display:flex; align-items:center; gap:24px;">
-            <% if (item.isActive === false || item.stock == 0) { %>
+            <% if (item.isDeleted || item.isUnlisted || item.isActive === false || item.stock == 0) { %>
             <div
               class="quantity"
               style="display:flex; align-items:center; gap:6px; opacity:0.5; pointer-events:none;"
@@ -520,9 +550,9 @@
         <% if (hasInactiveItems) { %>
           <div class="alert alert-warning" style="margin: 1rem 0; padding: 0.75rem; font-size: 0.9rem;">
             <i class="fas fa-exclamation-triangle me-2"></i>
-            <strong>Some items are out of stock.</strong> Please remove them to proceed with checkout.
+            <strong>Some items are unavailable.</strong> Please remove unavailable, out of stock, or unlisted items to proceed with checkout.
           </div>
-          <button class="checkout-btn" disabled title="Remove out of stock items to proceed" style="opacity: 0.6; cursor: not-allowed;">
+          <button class="checkout-btn" disabled title="Remove unavailable items to proceed" style="opacity: 0.6; cursor: not-allowed;">
             Proceed to Checkout
           </button>
         <% } else if (items.length === 0) { %>

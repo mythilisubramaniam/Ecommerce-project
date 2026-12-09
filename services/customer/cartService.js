@@ -168,9 +168,46 @@ const getCart = async (userId) => {
 
         const product = item.productId;
 
-        // Product deleted or unlisted
+        // Product deleted or unlisted - show with warning instead of hiding
         if (!product || product.isDeleted || !product.isListed) {
             needsUpdate = true;
+            
+            // Show unavailable product with details
+            if (product) {
+                const variant = product.variants.id(item.variantId);
+                
+                validItems.push({
+                    _id: item._id,
+                    productId: product._id,
+                    variantId: item.variantId,
+                    size: item.size,
+                    quantity: item.quantity,
+                    price: item.price,
+
+                    productName: product.name,
+                    productBrand: product.brand,
+
+                    productImage:
+                        product.images && product.images.length > 0
+                            ? product.images[0]
+                            : null,
+
+                    variantColor: variant ? variant.color : "N/A",
+
+                    variantImages:
+                        variant && variant.images && variant.images.length > 0
+                            ? variant.images[0]
+                            : null,
+
+                    maxStock: 0,
+                    subtotal: item.price * item.quantity,
+
+                    isActive: false,
+                    isUnlisted: !product.isListed,
+                    isDeleted: product.isDeleted
+                });
+            }
+            
             continue;
         }
 
