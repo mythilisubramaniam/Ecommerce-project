@@ -616,6 +616,10 @@ const viewCart = async (req, res) => {
             // Continue without suggestions if fetch fails
         }
 
+        // Get checkout error from session if any
+        const checkoutError = req.session.checkoutError || null;
+        delete req.session.checkoutError; // Clear after reading
+
         res.render("user/cart", {
             items,
             subtotal: cartData.totalAmount,
@@ -625,7 +629,8 @@ const viewCart = async (req, res) => {
             cartCount,
             wishlistCount,
             hasInactiveItems,
-            suggestedProducts
+            suggestedProducts,
+            checkoutError
         });
 
     } catch (err) {

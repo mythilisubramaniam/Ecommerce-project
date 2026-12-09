@@ -23,6 +23,8 @@ const checkout = async (req, res) => {
 
         if (!data.success) {
             console.log("⚠️ Checkout failed, redirecting to cart. Reason:", data.message);
+            // Store error message in session to display on cart page
+            req.session.checkoutError = data.message;
             return res.redirect("/cart");
         }
 

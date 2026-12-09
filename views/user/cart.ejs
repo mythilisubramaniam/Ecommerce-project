@@ -340,6 +340,21 @@
     <h2>Shopping Cart</h2>
     <p><%= items.length %> item<%= items.length === 1 ? '' : 's' %> in your cart</p>
 
+    <% if (typeof checkoutError !== 'undefined' && checkoutError) { %>
+      <div class="alert alert-danger alert-dismissible fade show" role="alert" style="
+        background: #f8d7da;
+        border: 1px solid #f5c2c7;
+        border-radius: 8px;
+        color: #842029;
+        padding: 1rem;
+        margin-bottom: 1.5rem;
+      ">
+        <i class="fas fa-exclamation-circle me-2"></i>
+        <strong>Checkout Error:</strong> <%= checkoutError %>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+    <% } %>
+
     <% if (typeof couponValidationMessage !== 'undefined' && couponValidationMessage) { %>
       <div class="alert alert-warning alert-dismissible fade show" role="alert">
         <i class="fas fa-exclamation-triangle me-2"></i>
