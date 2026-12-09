@@ -1061,7 +1061,7 @@
     async function cancelOrder(orderId) {
       const result = await Swal.fire({
         title: 'Cancel Order',
-        text: 'Are you sure you want to cancel this order?',
+        text: 'Are you sure you want to cancel this entire order?',
         icon: 'warning',
         showCancelButton: true,
         confirmButtonText: 'Yes, cancel it',
@@ -1079,8 +1079,8 @@
           method: 'DELETE',
           headers: {
             'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ productId: 'full' })
+          }
+          // No body = cancel full order
         });
         
         const data = await response.json();
