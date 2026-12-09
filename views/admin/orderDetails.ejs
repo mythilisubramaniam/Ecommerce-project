@@ -29,9 +29,53 @@
     /* Main Content */
     .main-content {
       flex: 1;
+      margin-left: 250px; /* Sidebar width */
       padding: 20px;
       background-color: #fff;
       overflow-x: auto;
+      transition: margin-left 0.3s ease;
+    }
+
+    /* Sidebar collapsed state */
+    .sidebar-collapsed .main-content {
+      margin-left: 0;
+    }
+
+    /* Toggle button */
+    .sidebar-toggle {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 1050;
+      background: #000;
+      color: #fff;
+      border: none;
+      padding: 10px 15px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: left 0.3s ease;
+    }
+
+    .sidebar-collapsed .sidebar-toggle {
+      left: 20px;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 1024px) {
+      .main-content {
+        margin-left: 0;
+      }
+      
+      .sidebar {
+        position: fixed;
+        left: -250px;
+        transition: left 0.3s ease;
+        z-index: 1040;
+      }
+      
+      .sidebar.show {
+        left: 0;
+      }
     }
 
     /* Page Header */
@@ -482,7 +526,12 @@
   </style>
 </head>
 <body>
-  <div class="admin-layout">
+  <div class="admin-layout" id="adminLayout">
+    <!-- Sidebar Toggle Button -->
+    <button class="sidebar-toggle" id="sidebarToggle" onclick="toggleSidebar()">
+      <i class="fas fa-bars"></i>
+    </button>
+
     <%- include('../partials/sidebar') %>
 
     <div class="main-content">
@@ -1231,6 +1280,46 @@
           trigger: 'hover focus'
         })
       );
+    });
+  </script>
+
+  <!-- Sidebar Toggle Script -->
+  <script>
+    function toggleSidebar() {
+      const layout = document.getElementById('adminLayout');
+      const sidebar = document.querySelector('.sidebar');
+      
+      if (window.innerWidth <= 1024) {
+        // Mobile/Tablet: Toggle sidebar visibility
+        sidebar.classList.toggle('show');
+      } else {
+        // Desktop: Collapse/expand layout
+        layout.classList.toggle('sidebar-collapsed');
+        sidebar.classList.toggle('d-none');
+      }
+    }
+
+    // Auto-hide sidebar on small screens
+    window.addEventListener('resize', function() {
+      const layout = document.getElementById('adminLayout');
+      const sidebar = document.querySelector('.sidebar');
+      
+      if (window.innerWidth <= 1024) {
+        sidebar.classList.remove('d-none');
+        layout.classList.remove('sidebar-collapsed');
+      }
+    });
+
+    // Close sidebar when clicking outside on mobile
+    document.addEventListener('click', function(event) {
+      if (window.innerWidth <= 1024) {
+        const sidebar = document.querySelector('.sidebar');
+        const toggle = document.getElementById('sidebarToggle');
+        
+        if (!sidebar.contains(event.target) && !toggle.contains(event.target)) {
+          sidebar.classList.remove('show');
+        }
+      }
     });
   </script>
 </body>
