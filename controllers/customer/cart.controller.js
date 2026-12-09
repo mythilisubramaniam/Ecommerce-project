@@ -556,6 +556,66 @@ const viewCart = async (req, res) => {
             item.isDeleted
         );
 
+        // Get suggested products (related products based on cart items or popular products)
+        let suggestedProducts = [];
+        try {
+            const Product = require("../../models/productModel");
+            
+            // Get categories from cart items
+            const cartProductIds = items.map(item => item.productId);
+            const cartProducts = await Product.find({ _id: { $in: cartProductIds } }).select("category");
+            const categoryIds = [...new Set(cartProducts.map(p => p.category?.toString()).filter(Boolean))];
+            
+            // Find related products from same categories (excluding items already in cart)
+            suggestedProducts = await Product.find({
+                _id: { $nin: cartProductIds },
+                category: { $in: categoryIds },
+                isListed: true,
+                isDeleted: false
+            })
+            .limit(8)
+            .populate("category", "name")
+            .lean();
+
+            // If not enough suggestions, add popular products
+            if (suggestedProducts.length < 6) {
+                const popularProducts = await Product.find({
+                    _id: { $nin: [...cartProductIds, ...suggestedProducts.map(p => p._id)] },
+                    isListed: true,
+                    isDeleted: false
+                })
+                .sort({ createdAt: -1 })
+                .limit(6 - suggestedProducts.length)
+                .populate("category", "name")
+                .lean();
+                
+                suggestedProducts = [...suggestedProducts, ...popularProducts];
+            }
+
+            // Transform suggested products for display
+            suggestedProducts = suggestedProducts.map(product => {
+                const firstVariant = product.variants?.[0];
+                const firstSize = firstVariant?.sizes?.[0];
+                
+                return {
+                    _id: product._id,
+                    name: product.name,
+                    brand: product.brand,
+                    image: firstVariant?.images?.[0] || product.images?.[0] || '/images/placeholder.png',
+                    regularPrice: firstVariant?.regularPrice || 0,
+                    salePrice: firstVariant?.salePrice || 0,
+                    discount: firstVariant?.regularPrice && firstVariant?.salePrice 
+                        ? Math.round(((firstVariant.regularPrice - firstVariant.salePrice) / firstVariant.regularPrice) * 100)
+                        : 0,
+                    category: product.category?.name || "Uncategorized",
+                    inStock: firstSize?.stock > 0
+                };
+            });
+        } catch (error) {
+            console.warn("Failed to fetch suggested products:", error.message);
+            // Continue without suggestions if fetch fails
+        }
+
         res.render("user/cart", {
             items,
             subtotal: cartData.totalAmount,
@@ -564,7 +624,8 @@ const viewCart = async (req, res) => {
             name,
             cartCount,
             wishlistCount,
-            hasInactiveItems
+            hasInactiveItems,
+            suggestedProducts
         });
 
     } catch (err) {
