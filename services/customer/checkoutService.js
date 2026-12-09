@@ -34,7 +34,7 @@ const checkout = async (userId, session) => {
             userId: userId
         }).populate({
             path: "items.productId",
-            select: "name brand images variants category"
+            select: "name brand images variants category isListed isDeleted"
         });
 
 
