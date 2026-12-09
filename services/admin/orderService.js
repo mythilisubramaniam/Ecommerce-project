@@ -196,7 +196,7 @@ const getOrderList = async ({
 
 
 // Get order details
-const const getOrderDetail = async (orderId) => {
+const getOrderDetail = async (orderId) => {
 
     const order = await Order.findById(orderId)
         .populate("user_id", "firstName lastName email phoneNumber")
